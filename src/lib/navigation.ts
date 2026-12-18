@@ -68,6 +68,11 @@ export const STAFF_NAV_ITEMS: NavItem[] = [
     description: 'Eine Rechnung scannen und nach Monat abgelegt an die Buchhaltung übergeben',
     group: 'Buchhaltung',
   },
+  {
+    label: 'Fragebogen-Vorschau',
+    href: '/fragebogen',
+    description: 'Den 12-Fragen-Fragebogen in der Admin-Vorschau durchklicken, ohne Antworten zu speichern',
+  },
 ]
 
 export function getClientNavItems(projectId: string, serviceType: string): NavItem[] {
