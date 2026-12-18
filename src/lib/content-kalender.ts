@@ -92,6 +92,7 @@ export async function loadContentCalendar(input: {
   const month = input.weekMonday ? input.weekMonday.slice(0, 7) : input.month
   const payload = emptyCalendarPayload(month, isStaff)
   const viewAs = isStaff ? await getActiveViewAs(supabase) : null
+  payload.preview = viewAs?.mode ?? null
   const requested = input.companyId && UUID.test(input.companyId) ? input.companyId : null
 
   if (viewAs?.mode === 'demo' && !requested) {
