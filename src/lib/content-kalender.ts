@@ -16,8 +16,17 @@ import {
 } from '@/lib/metricool-model'
 import {
   emptyCalendarPayload,
+  type ApprovalStatus,
+  type ContentApproval,
   type ContentCalendarPayload,
 } from '@/lib/content-kalender-types'
+import {
+  approvalFromRow,
+  displayNameFromUser,
+  isApprovalStatus,
+  isMissingApprovalsTable,
+  type ApprovalWrite,
+} from '@/lib/content-approvals'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -92,6 +101,7 @@ export async function loadContentCalendar(input: {
   const month = input.weekMonday ? input.weekMonday.slice(0, 7) : input.month
   const payload = emptyCalendarPayload(month, isStaff)
   const viewAs = isStaff ? await getActiveViewAs(supabase) : null
+  payload.preview = viewAs?.mode ?? null
   const requested = input.companyId && UUID.test(input.companyId) ? input.companyId : null
 
   if (viewAs?.mode === 'demo' && !requested) {
@@ -181,6 +191,7 @@ export async function loadContentCalendar(input: {
   }
 
   payload.posts = postsInView(loadedPosts.posts, month, input.weekMonday ?? null)
+  payload.approvals = await loadContentApprovals(supabase, selected.id)
   payload.error = loadedPosts.error
   return { unauthorized: false, payload }
 }
@@ -250,6 +261,100 @@ function dedupePosts(posts: MetricoolPost[]): MetricoolPost[] {
   }
   unique.sort((a, b) => a.dateTime.localeCompare(b.dateTime) || a.id.localeCompare(b.id))
   return unique
+}
+
+export async function loadContentApprovals(
+  supabase: SupabaseServer,
+  companyId: string,
+): Promise<Record<string, ContentApproval>> {
+  const { data, error } = await supabase
+    .from('content_approvals')
+    .select('post_key, status, comment, updated_by_name, updated_at')
+    .eq('company_id', companyId)
+    .limit(500)
+  if (error || !Array.isArray(data)) return {}
+  const map: Record<string, ContentApproval> = {}
+  for (const row of data) {
+    const approval = approvalFromRow(row)
+    if (approval) map[approval.postKey] = approval
+  }
+  return map
+}
+
+export async function saveContentApproval(
+  input: ApprovalWrite,
+): Promise<{ ok: true; approval: ContentApproval } | { ok: false; status: number; error: string }> {
+  const supabase = await supabaseOrNull()
+  if (!supabase) return { ok: false, status: 401, error: 'Nicht angemeldet.' }
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return { ok: false, status: 401, error: 'Nicht angemeldet.' }
+
+  const isStaff = await userIsStaff(supabase)
+  const access = await companyAccess(supabase, input.companyId, isStaff)
+  if (access === 'missing') return { ok: false, status: 404, error: 'Diese Firma wurde nicht gefunden.' }
+  if (access === 'forbidden') return { ok: false, status: 403, error: 'Kein Zugriff auf diese Firma.' }
+  if (access === 'error') return { ok: false, status: 500, error: 'Die Freigabe konnte nicht geprüft werden.' }
+
+  let status: ApprovalStatus | null = input.status
+  if (!status) {
+    const existing = await supabase
+      .from('content_approvals')
+      .select('status')
+      .eq('company_id', input.companyId)
+      .eq('post_key', input.postKey)
+      .maybeSingle()
+    if (existing.error) {
+      if (isMissingApprovalsTable(existing.error)) {
+        return { ok: false, status: 503, error: 'Die Freigabe ist noch nicht eingerichtet.' }
+      }
+      return { ok: false, status: 500, error: 'Die Freigabe konnte nicht gespeichert werden.' }
+    }
+    status = isApprovalStatus(existing.data?.status) ? existing.data.status : 'pending'
+  }
+
+  const { data, error } = await supabase
+    .from('content_approvals')
+    .upsert(
+      {
+        company_id: input.companyId,
+        post_key: input.postKey,
+        status,
+        comment: input.comment,
+        updated_by: user.id,
+        updated_by_name: displayNameFromUser(user),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'company_id,post_key' },
+    )
+    .select('post_key, status, comment, updated_by_name, updated_at')
+    .maybeSingle()
+
+  if (error) {
+    if (isMissingApprovalsTable(error)) {
+      return { ok: false, status: 503, error: 'Die Freigabe ist noch nicht eingerichtet.' }
+    }
+    return { ok: false, status: 500, error: 'Die Freigabe konnte nicht gespeichert werden.' }
+  }
+  const approval = data ? approvalFromRow(data) : null
+  if (!approval) return { ok: false, status: 500, error: 'Die Freigabe konnte nicht gespeichert werden.' }
+  return { ok: true, approval }
+}
+
+async function companyAccess(
+  supabase: SupabaseServer,
+  companyId: string,
+  isStaff: boolean,
+): Promise<'ok' | 'missing' | 'forbidden' | 'error'> {
+  if (isStaff) {
+    const { data, error } = await supabase.from('companies').select('id').eq('id', companyId).maybeSingle()
+    if (error) return 'error'
+    return data ? 'ok' : 'missing'
+  }
+  const { data, error } = await supabase.from('projects').select('id').eq('company_id', companyId).limit(1)
+  if (error) return 'error'
+  return Array.isArray(data) && data.length > 0 ? 'ok' : 'forbidden'
 }
 
 async function supabaseOrNull(): Promise<SupabaseServer | null> {

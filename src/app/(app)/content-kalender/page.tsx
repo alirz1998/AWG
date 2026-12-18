@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
+import AnsichtRedirect from '@/components/AnsichtRedirect'
 import ContentKalender from '@/components/ContentKalender'
 import { ensureSignedIn, loadContentCalendar, parseMonthParam, parseWeekParam } from '@/lib/content-kalender'
 import {
@@ -26,6 +27,17 @@ export default async function ContentKalenderPage({
 
   const params = await searchParams
   const ansicht = parseAnsicht(params.ansicht)
+  if (!ansicht) {
+    return (
+      <AnsichtRedirect
+        month={params.month}
+        week={params.week}
+        companyId={params.companyId}
+        hinweis={params.hinweis}
+      />
+    )
+  }
+
   const weekParsed = parseWeekParam(params.week)
 
   if (ansicht === 'woche' && !weekParsed.ok) {

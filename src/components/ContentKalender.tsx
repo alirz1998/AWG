@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -13,12 +13,12 @@ import {
   isVideoUrl,
   networkMeta,
   previewImage,
-  providerText,
   shiftDateKey,
   shiftMonth,
   viennaDateKey,
   viennaMondayKey,
   viennaMonthKey,
+  postApprovalKey,
   viennaTodayKey,
   weekDateKeys,
   weekForMonth,
@@ -27,11 +27,29 @@ import {
 } from '@/lib/metricool-model'
 import {
   contentKalenderHref,
+  type ApprovalStatus,
   type CalendarAnsicht,
+  type ContentApproval,
   type ContentCalendarPayload,
 } from '@/lib/content-kalender-types'
+import {
+  aiText,
+  autoCardLabel,
+  channelLabel,
+  channelsIn,
+  filterPosts,
+  postFormat,
+  publishText,
+  reviewPresentation,
+  seedDemoApprovals,
+  statusesIn,
+  weekMetricLabel,
+  type ApprovalFilter,
+  type PostFormatId,
+} from '@/lib/content-kalender-present'
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+const MONTH_CARD_LIMIT = 3
 
 type HrefPatch = {
   month?: string
@@ -39,6 +57,29 @@ type HrefPatch = {
   companyId?: string | null
   ansicht?: CalendarAnsicht
   refresh?: boolean
+}
+
+type DayBundle = { day: string; posts: MetricoolPost[] }
+
+type DrawerState =
+  | { kind: 'post'; post: MetricoolPost; back?: DayBundle }
+  | { kind: 'day'; day: string; posts: MetricoolPost[] }
+
+type SaveInput = { postKey: string; status: ApprovalStatus | null; comment: string | null }
+type SaveResult = { ok: true; approval: ContentApproval } | { ok: false; error: string }
+
+type ApprovalApi = {
+  approvals: Record<string, ContentApproval>
+  demo: boolean
+  save: (input: SaveInput) => Promise<SaveResult>
+}
+
+const ApprovalApiContext = createContext<ApprovalApi | null>(null)
+
+function useApprovals(): ApprovalApi {
+  const value = useContext(ApprovalApiContext)
+  if (!value) throw new Error('Freigabe fehlt')
+  return value
 }
 
 const HINTS: Record<string, string> = {
@@ -60,12 +101,77 @@ export default function ContentKalender({
   hinweis: string | null
 }) {
   const router = useRouter()
-  const [selectedDay, setSelectedDay] = useState<string | null>(null)
-  const [active, setActive] = useState<MetricoolPost | null>(null)
-  const closePost = useCallback(() => setActive(null), [])
+  const [channel, setChannel] = useState('alle')
+  const [status, setStatus] = useState<MetricoolPostStatus | 'alle'>('alle')
+  const [approvalFilter, setApprovalFilter] = useState<ApprovalFilter>('alle')
+  const [drawer, setDrawer] = useState<DrawerState | null>(null)
+  const syncKey = approvalSyncKey(payload)
+  const [seenKey, setSeenKey] = useState(syncKey)
+  const [approvals, setApprovals] = useState<Record<string, ContentApproval>>(() => initialApprovals(payload))
+  if (seenKey !== syncKey) {
+    setSeenKey(syncKey)
+    setApprovals(initialApprovals(payload))
+  }
+  const closeDrawer = useCallback(() => setDrawer(null), [])
+  const saveApproval = useCallback(
+    async (input: SaveInput): Promise<SaveResult> => {
+      if (payload.demo) {
+        const current = approvals[input.postKey]
+        const approval: ContentApproval = {
+          postKey: input.postKey,
+          status: input.status ?? current?.status ?? 'pending',
+          comment: input.comment,
+          updatedByName: 'Lena Hofer',
+          updatedAt: new Date().toISOString(),
+        }
+        setApprovals((prev) => ({ ...prev, [input.postKey]: approval }))
+        return { ok: true, approval }
+      }
+      if (!payload.selectedCompanyId) return { ok: false, error: 'Keine Firma ausgewählt.' }
+      try {
+        const response = await fetch('/api/content-kalender/approval', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            companyId: payload.selectedCompanyId,
+            postKey: input.postKey,
+            status: input.status,
+            comment: input.comment,
+          }),
+        })
+        const body = (await response.json().catch(() => null)) as { error?: unknown; approval?: unknown } | null
+        const approval = body?.approval
+        if (!response.ok || !isApprovalPayload(approval)) {
+          const message = body && typeof body.error === 'string' ? body.error : 'Die Freigabe konnte nicht gespeichert werden.'
+          return { ok: false, error: message }
+        }
+        setApprovals((prev) => ({ ...prev, [approval.postKey]: approval }))
+        return { ok: true, approval }
+      } catch {
+        return { ok: false, error: 'Die Freigabe konnte nicht gespeichert werden.' }
+      }
+    },
+    [approvals, payload.demo, payload.selectedCompanyId],
+  )
+  const approvalApi = useMemo<ApprovalApi>(
+    () => ({ approvals, demo: payload.demo, save: saveApproval }),
+    [approvals, payload.demo, saveApproval],
+  )
   const hint = hinweis && HINTS[hinweis] ? HINTS[hinweis] : null
   const showToolbar = payload.schemaReady && payload.linked && payload.configured && Boolean(payload.selectedCompanyId)
-  const postsByDay = groupByDay(payload.posts)
+  const channels = useMemo(() => channelsIn(payload.posts), [payload.posts])
+  const statuses = useMemo(() => statusesIn(payload.posts), [payload.posts])
+  const activeChannel = channel !== 'alle' && channels.includes(channel) ? channel : 'alle'
+  const activeStatus = status !== 'alle' && statuses.includes(status) ? status : 'alle'
+  const filtered = useMemo(
+    () => filterPosts(payload.posts, activeChannel, activeStatus, approvalFilter, approvals),
+    [payload.posts, activeChannel, activeStatus, approvalFilter, approvals],
+  )
+  const postsByDay = groupByDay(filtered)
+  const filtersActive = activeChannel !== 'alle' || activeStatus !== 'alle' || approvalFilter !== 'alle'
+  const adminPicker = payload.isStaff && !payload.preview && payload.companies.length > 0
+  const clientPicker = !payload.isStaff && payload.companies.length > 1
+  const metric = weekMetricLabel(payload.posts, ansicht, week, payload.month)
 
   function href(patch: HrefPatch) {
     const nextAnsicht = patch.ansicht ?? ansicht
@@ -81,55 +187,50 @@ export default function ContentKalender({
     })
   }
 
+  function openPost(post: MetricoolPost, back?: DayBundle) {
+    setDrawer({ kind: 'post', post, back })
+  }
+
+  function openDay(day: string, posts: MetricoolPost[]) {
+    setDrawer({ kind: 'day', day, posts })
+  }
+
   return (
-    <div
-      data-calendar-view={ansicht}
-      className={`mx-auto w-full px-3 pb-28 pt-6 sm:pt-8 ${
-        ansicht === 'woche' ? 'max-w-7xl sm:px-4' : 'max-w-3xl sm:px-8'
-      }`}
-    >
-      <Link href="/dashboard" className="text-sm text-white/60 underline">
-        ← Zurück zum Dashboard
+    <ApprovalApiContext.Provider value={approvalApi}>
+    <div data-calendar-view={ansicht} className="mx-auto w-full max-w-7xl px-3 pb-28 pt-5 sm:px-5 sm:pt-7">
+      <Link href="/dashboard" className="text-sm text-white/55 underline decoration-white/30 underline-offset-2">
+        ← Zurück zur Übersicht
       </Link>
 
-      <header className="mb-5 mt-4">
-        <h1 className="text-2xl font-light">Content-Kalender</h1>
-        {payload.selectedCompanyName ? (
-          <p className="mt-1 text-sm text-white/70">{payload.selectedCompanyName}</p>
-        ) : null}
-        {payload.demo ? (
-          <p className="mt-2 rounded-2xl bg-amber-300/15 px-3 py-2 text-xs leading-relaxed text-amber-50">
-            Demo-Daten der AWG Demo GmbH. Diese Beiträge sind Beispiele und werden nicht von Metricool geladen.
-          </p>
-        ) : (
-          <>
-            <p className="mt-2 text-xs text-white/55">Synchronisiert über Metricool</p>
-            <p className="text-[11px] text-white/40">Abrufe werden 10 Minuten zwischengespeichert.</p>
-          </>
-        )}
-      </header>
-
-      {!payload.demo && (payload.isStaff || payload.companies.length > 1) ? (
-        <label className="mb-4 block text-sm">
-          <span className="mb-1 block text-white/60">Kundenfirma</span>
-          <select
+      <header className="mb-5 mt-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-light tracking-tight">Content-Kalender</h1>
+          {payload.selectedCompanyName && !adminPicker ? (
+            <p className="mt-1 text-sm text-white/70">{payload.selectedCompanyName}</p>
+          ) : null}
+          {!payload.demo && payload.linked ? (
+            <p className="mt-1 text-[11px] text-white/40">Synchronisiert über Metricool</p>
+          ) : null}
+        </div>
+        {adminPicker ? (
+          <CompanySelect
+            companies={payload.companies}
             value={payload.selectedCompanyId ?? ''}
-            onChange={(event) => {
-              const companyId = event.target.value || null
-              router.push(href({ companyId }))
-            }}
-            className="w-full rounded-full border-none bg-[var(--field)] px-4 py-2.5 text-sm text-white"
-          >
-            {payload.isStaff && !payload.selectedCompanyId ? <option value="">Firma wählen</option> : null}
-            {payload.companies.map((company) => (
-              <option key={company.id} value={company.id}>
-                {company.name}
-                {company.linked ? '' : ' · nicht verknüpft'}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
+            allowEmpty={!payload.selectedCompanyId}
+            metric={showToolbar ? metric : null}
+            onChange={(companyId) => router.push(href({ companyId }))}
+          />
+        ) : null}
+        {clientPicker ? (
+          <CompanySelect
+            companies={payload.companies}
+            value={payload.selectedCompanyId ?? ''}
+            allowEmpty={false}
+            metric={null}
+            onChange={(companyId) => router.push(href({ companyId }))}
+          />
+        ) : null}
+      </header>
 
       {hint ? (
         <p className="mb-4 rounded-2xl bg-[var(--card)] px-4 py-3 text-sm text-white/80" role="status">
@@ -143,13 +244,66 @@ export default function ContentKalender({
         week={week}
         showToolbar={showToolbar}
         postsByDay={postsByDay}
-        selectedDay={selectedDay}
+        filteredCount={filtered.length}
+        filtersActive={filtersActive}
+        channels={channels}
+        statuses={statuses}
+        channel={activeChannel}
+        status={activeStatus}
+        approval={approvalFilter}
+        onChannel={setChannel}
+        onStatus={setStatus}
+        onApproval={setApprovalFilter}
         href={href}
-        onSelectDay={setSelectedDay}
-        onOpenPost={setActive}
+        onOpenPost={(post) => openPost(post)}
+        onOpenDay={openDay}
       />
 
-      {active ? <PostDialog post={active} onClose={closePost} /> : null}
+      {drawer ? (
+        <DetailDrawer
+          state={drawer}
+          onClose={closeDrawer}
+          onOpenPost={(post, back) => openPost(post, back)}
+          onBack={(day) => setDrawer({ kind: 'day', day: day.day, posts: day.posts })}
+        />
+      ) : null}
+    </div>
+    </ApprovalApiContext.Provider>
+  )
+}
+
+function CompanySelect({
+  companies,
+  value,
+  allowEmpty,
+  metric,
+  onChange,
+}: {
+  companies: ContentCalendarPayload['companies']
+  value: string
+  allowEmpty: boolean
+  metric: string | null
+  onChange: (companyId: string | null) => void
+}) {
+  return (
+    <div className="flex w-full flex-col gap-1 sm:w-auto sm:items-end">
+      <label className="block w-full text-sm sm:w-64">
+        <span className="mb-1 block text-[11px] uppercase tracking-[0.14em] text-white/45">Kunde</span>
+        <select
+          value={value}
+          onChange={(event) => onChange(event.target.value || null)}
+          className="min-h-11 w-full rounded-full border border-white/10 bg-[var(--field)] px-4 text-sm text-white"
+        >
+          {allowEmpty ? <option value="">Firma wählen</option> : null}
+          {companies.map((company) => (
+            <option key={company.id} value={company.id}>
+              {company.name}
+              {company.linked ? '' : ' · nicht verknüpft'}
+            </option>
+          ))}
+        </select>
+      </label>
+      {metric ? <p className="text-xs text-white/55">{metric}</p> : null}
     </div>
   )
 }
@@ -160,20 +314,38 @@ function CalendarBody({
   week,
   showToolbar,
   postsByDay,
-  selectedDay,
+  filteredCount,
+  filtersActive,
+  channels,
+  statuses,
+  channel,
+  status,
+  approval,
+  onChannel,
+  onStatus,
+  onApproval,
   href,
-  onSelectDay,
   onOpenPost,
+  onOpenDay,
 }: {
   payload: ContentCalendarPayload
   ansicht: CalendarAnsicht
   week: string | null
   showToolbar: boolean
   postsByDay: Map<string, MetricoolPost[]>
-  selectedDay: string | null
+  filteredCount: number
+  filtersActive: boolean
+  channels: string[]
+  statuses: MetricoolPostStatus[]
+  channel: string
+  status: MetricoolPostStatus | 'alle'
+  approval: ApprovalFilter
+  onChannel: (value: string) => void
+  onStatus: (value: MetricoolPostStatus | 'alle') => void
+  onApproval: (value: ApprovalFilter) => void
   href: (patch: HrefPatch) => string
-  onSelectDay: (day: string) => void
   onOpenPost: (post: MetricoolPost) => void
+  onOpenDay: (day: string, posts: MetricoolPost[]) => void
 }) {
   if (!payload.schemaReady) {
     return payload.isStaff ? (
@@ -226,12 +398,33 @@ function CalendarBody({
     )
   }
 
-  const dayPosts = selectedDay ? (postsByDay.get(selectedDay) ?? []) : []
+  const empty =
+    filteredCount === 0 && !payload.error
+      ? filtersActive
+        ? 'Keine Beiträge für diese Auswahl.'
+        : ansicht === 'woche'
+          ? 'In dieser Woche sind noch keine Beiträge geplant.'
+          : 'In diesem Monat sind noch keine Beiträge geplant.'
+      : null
 
   return (
     <div>
       {showToolbar ? (
-        <Toolbar month={payload.month} week={week} ansicht={ansicht} href={href} demo={payload.demo} />
+        <Toolbar
+          month={payload.month}
+          week={week}
+          ansicht={ansicht}
+          href={href}
+          demo={payload.demo}
+          channels={channels}
+          statuses={statuses}
+          channel={channel}
+          status={status}
+          approval={approval}
+          onChannel={onChannel}
+          onStatus={onStatus}
+          onApproval={onApproval}
+        />
       ) : null}
 
       {payload.error ? (
@@ -240,50 +433,16 @@ function CalendarBody({
         </p>
       ) : null}
 
-      {payload.posts.length === 0 && !payload.error && ansicht !== 'woche' ? (
-        <Notice>In diesem Monat sind noch keine Beiträge geplant. Wechsle den Monat oder tippe auf Heute.</Notice>
-      ) : null}
+      {empty ? <Notice>{empty}</Notice> : null}
 
-      {ansicht === 'woche' && payload.posts.length === 0 && !payload.error ? (
-        <p className="mb-3 text-sm text-white/60">In dieser Woche sind noch keine Beiträge geplant.</p>
-      ) : null}
+      {!empty && ansicht === 'liste' ? <PostList postsByDay={postsByDay} onOpenPost={onOpenPost} /> : null}
 
-      {ansicht === 'liste' && payload.posts.length > 0 ? (
-        <PostList postsByDay={postsByDay} onOpenPost={onOpenPost} />
-      ) : null}
-
-      {ansicht === 'woche' && week ? (
+      {!empty && ansicht === 'woche' && week ? (
         <WeekView week={week} postsByDay={postsByDay} onOpenPost={onOpenPost} />
       ) : null}
 
-      {ansicht === 'monat' ? (
-        <div>
-          <MonthGrid
-            month={payload.month}
-            postsByDay={postsByDay}
-            selectedDay={selectedDay}
-            onSelectDay={onSelectDay}
-            onOpenPost={onOpenPost}
-          />
-          {selectedDay ? (
-            <section className="mt-4" aria-live="polite">
-              <h2 className="mb-2 text-sm font-medium">{formatCalendarDay(selectedDay)}</h2>
-              {dayPosts.length === 0 ? (
-                <p className="text-sm text-white/60">An diesem Tag ist nichts geplant.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {dayPosts.map((post) => (
-                    <li key={postKey(post)}>
-                      <PostCard post={post} onOpen={onOpenPost} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          ) : (
-            <p className="mt-3 text-xs text-white/45 sm:hidden">Tippe auf einen Tag, um die Beiträge zu sehen.</p>
-          )}
-        </div>
+      {!empty && ansicht === 'monat' ? (
+        <MonthGrid month={payload.month} postsByDay={postsByDay} onOpenPost={onOpenPost} onOpenDay={onOpenDay} />
       ) : null}
     </div>
   )
@@ -295,84 +454,68 @@ function Toolbar({
   ansicht,
   href,
   demo,
+  channels,
+  statuses,
+  channel,
+  status,
+  approval,
+  onChannel,
+  onStatus,
+  onApproval,
 }: {
   month: string
   week: string | null
   ansicht: CalendarAnsicht
   href: (patch: HrefPatch) => string
   demo: boolean
+  channels: string[]
+  statuses: MetricoolPostStatus[]
+  channel: string
+  status: MetricoolPostStatus | 'alle'
+  approval: ApprovalFilter
+  onChannel: (value: string) => void
+  onStatus: (value: MetricoolPostStatus | 'alle') => void
+  onApproval: (value: ApprovalFilter) => void
 }) {
   const currentMonth = viennaMonthKey()
   const monday = ansicht === 'woche' ? (week ?? viennaMondayKey()) : null
   const previousWeek = monday ? shiftDateKey(monday, -7) : null
   const nextWeek = monday ? shiftDateKey(monday, 7) : null
   const todayMonday = viennaMondayKey()
+  const todayHref = monday
+    ? href({ week: todayMonday, month: todayMonday.slice(0, 7) })
+    : href({ month: currentMonth })
+
   return (
     <div className="mb-4 flex flex-col gap-3">
       {monday && previousWeek && nextWeek ? (
         <div className="flex items-center justify-between gap-2">
-          <Link
-            href={href({ week: previousWeek, month: previousWeek.slice(0, 7) })}
-            prefetch={false}
-            aria-label="Vorherige Woche"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--card)] text-lg transition active:scale-95"
-          >
+          <StepLink href={href({ week: previousWeek, month: previousWeek.slice(0, 7) })} label="Vorherige Woche">
             ←
-          </Link>
+          </StepLink>
           <h2 className="min-w-0 flex-1 text-balance text-center text-sm font-medium leading-snug sm:text-base">
             {formatWeekRange(monday)}
           </h2>
-          <Link
-            href={href({ week: nextWeek, month: nextWeek.slice(0, 7) })}
-            prefetch={false}
-            aria-label="Nächste Woche"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--card)] text-lg transition active:scale-95"
-          >
+          <StepLink href={href({ week: nextWeek, month: nextWeek.slice(0, 7) })} label="Nächste Woche">
             →
-          </Link>
+          </StepLink>
         </div>
       ) : (
         <div className="flex items-center justify-between gap-2">
-          <Link
-            href={href({ month: shiftMonth(month, -1) })}
-            prefetch={false}
-            aria-label="Vorheriger Monat"
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--card)] text-lg transition active:scale-95"
-          >
+          <StepLink href={href({ month: shiftMonth(month, -1) })} label="Vorheriger Monat">
             ‹
-          </Link>
+          </StepLink>
           <h2 className="min-w-0 flex-1 text-center text-base font-medium capitalize sm:text-lg">
             {formatMonthLabel(month)}
           </h2>
-          <Link
-            href={href({ month: shiftMonth(month, 1) })}
-            prefetch={false}
-            aria-label="Nächster Monat"
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--card)] text-lg transition active:scale-95"
-          >
+          <StepLink href={href({ month: shiftMonth(month, 1) })} label="Nächster Monat">
             ›
-          </Link>
+          </StepLink>
         </div>
       )}
+
       <div className="flex flex-wrap items-center gap-2">
-        {monday ? (
-          <Link
-            href={href({ week: todayMonday, month: todayMonday.slice(0, 7) })}
-            prefetch={false}
-            className="inline-flex min-h-11 items-center rounded-full bg-[var(--card)] px-3 py-2 text-sm transition active:scale-95"
-          >
-            Heute
-          </Link>
-        ) : (
-          <Link
-            href={href({ month: currentMonth })}
-            prefetch={false}
-            className="rounded-full bg-[var(--card)] px-3 py-2 text-sm transition active:scale-95"
-          >
-            Heute
-          </Link>
-        )}
-        <div className="flex rounded-full bg-[var(--field)] p-1">
+        <div className="flex rounded-full bg-[var(--field)] p-1" role="group" aria-label="Kalenderansicht">
           <AnsichtLink href={href({ ansicht: 'monat' })} current={ansicht === 'monat'}>
             Monat
           </AnsichtLink>
@@ -387,13 +530,109 @@ function Toolbar({
           <Link
             href={href({ refresh: true })}
             prefetch={false}
-            className="rounded-full bg-[var(--field)] px-3 py-2 text-sm font-medium transition active:scale-95"
+            className="inline-flex min-h-11 items-center rounded-full bg-[var(--field)] px-3 text-sm font-medium transition active:scale-95"
           >
             Aktualisieren
           </Link>
         )}
       </div>
+
+      <div className="flex flex-wrap items-center gap-2" aria-label="Freigabe">
+        <FilterChip
+          pressed={approval === 'needs'}
+          tone="amber"
+          onClick={() => onApproval(approval === 'needs' ? 'alle' : 'needs')}
+        >
+          Zur Freigabe
+        </FilterChip>
+        <FilterChip
+          pressed={approval === 'approved'}
+          onClick={() => onApproval(approval === 'approved' ? 'alle' : 'approved')}
+        >
+          Freigegeben
+        </FilterChip>
+        <FilterChip
+          pressed={approval === 'changes'}
+          onClick={() => onApproval(approval === 'changes' ? 'alle' : 'changes')}
+        >
+          Änderung
+        </FilterChip>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2" aria-label="Filter">
+        <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Kanal">
+          <FilterChip pressed={channel === 'alle'} onClick={() => onChannel('alle')}>
+            Alle
+          </FilterChip>
+          {channels.map((network) => (
+            <FilterChip key={network} pressed={channel === network} onClick={() => onChannel(network)}>
+              {channelLabel(network)}
+            </FilterChip>
+          ))}
+        </div>
+        <label className="sr-only" htmlFor="status-filter">
+          Status
+        </label>
+        <select
+          id="status-filter"
+          value={status}
+          onChange={(event) => onStatus(event.target.value as MetricoolPostStatus | 'alle')}
+          className="h-9 shrink-0 rounded-full border border-white/10 bg-[var(--field)] px-3 text-sm text-white"
+        >
+          <option value="alle">Alle Status</option>
+          {statuses.map((item) => (
+            <option key={item} value={item}>
+              {item === 'Zur Freigabe' ? 'Freigabe' : item}
+            </option>
+          ))}
+        </select>
+        <Link
+          href={todayHref}
+          prefetch={false}
+          className="ml-auto inline-flex h-9 shrink-0 items-center rounded-full bg-white/15 px-3 text-sm font-medium transition active:scale-95"
+        >
+          Heute
+        </Link>
+      </div>
     </div>
+  )
+}
+
+function StepLink({ href, label, children }: { href: string; label: string; children: string }) {
+  return (
+    <Link
+      href={href}
+      prefetch={false}
+      aria-label={label}
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--card)] text-lg transition active:scale-95"
+    >
+      {children}
+    </Link>
+  )
+}
+
+function FilterChip({
+  pressed,
+  onClick,
+  tone = 'neutral',
+  children,
+}: {
+  pressed: boolean
+  onClick: () => void
+  tone?: 'neutral' | 'amber'
+  children: string
+}) {
+  const idle = tone === 'amber' ? 'bg-amber-200/15 text-amber-50' : 'bg-[var(--field)] text-white/70'
+  const active = tone === 'amber' ? 'bg-amber-200/30 font-medium text-amber-50' : 'bg-white/15 font-medium text-white'
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={`inline-flex h-9 items-center rounded-full px-3 text-sm transition active:scale-95 ${pressed ? active : idle}`}
+    >
+      {children}
+    </button>
   )
 }
 
@@ -425,7 +664,7 @@ function WeekView({
   const days = weekDateKeys(week)
   return (
     <div aria-label={`Wochenkalender ${formatWeekRange(week)}`}>
-      <div className="hidden lg:grid lg:grid-cols-7 lg:gap-2">
+      <div className="hidden gap-2 lg:grid lg:grid-cols-7">
         {days.map((day, index) => (
           <WeekColumn
             key={day}
@@ -437,16 +676,26 @@ function WeekView({
           />
         ))}
       </div>
-      <div className="flex flex-col gap-3 lg:hidden">
-        {days.map((day) => (
-          <WeekDayCard
-            key={day}
-            day={day}
-            today={day === today}
-            posts={postsByDay.get(day) ?? []}
-            onOpenPost={onOpenPost}
-          />
-        ))}
+      <div className="flex flex-col gap-4 lg:hidden">
+        {days.map((day) => {
+          const posts = postsByDay.get(day) ?? []
+          if (posts.length === 0) return null
+          return (
+            <section key={day} aria-current={day === today ? 'date' : undefined}>
+              <h3 className={`mb-2 text-base font-medium ${day === today ? 'text-white' : 'text-white/80'}`}>
+                {day === today ? 'Heute' : formatCalendarDay(day)}
+                {day === today ? <span className="ml-2 text-sm font-normal text-white/60">{formatCalendarDay(day)}</span> : null}
+              </h3>
+              <ul className="space-y-2">
+                {posts.map((post) => (
+                  <li key={postKey(post)}>
+                    <VisualCard post={post} density="list" onOpen={onOpenPost} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        })}
       </div>
     </div>
   )
@@ -468,105 +717,38 @@ function WeekColumn({
   return (
     <section
       aria-current={today ? 'date' : undefined}
-      className={`flex min-h-48 min-w-0 flex-col gap-2 rounded-2xl p-2 ${
-        today ? 'bg-white/10 ring-1 ring-white/35' : 'bg-[var(--card)]/70'
+      className={`flex min-w-0 flex-col gap-2 rounded-2xl p-2 ${
+        today ? 'bg-white/10 ring-1 ring-white/25' : posts.length > 0 ? 'bg-[var(--card)]/70' : 'bg-transparent'
       }`}
     >
       <h3 className="flex items-baseline gap-1 px-0.5">
-        <span className="text-[10px] uppercase tracking-wide text-white/50">{weekday}</span>
-        <span className="text-sm font-medium">{Number(day.slice(8))}</span>
-        {today ? <span className="text-[10px] text-white/70">Heute</span> : null}
+        <span className="text-[10px] uppercase tracking-wide text-white/45">{weekday}</span>
+        <span className={`text-sm ${today ? 'font-medium' : 'text-white/80'}`}>{Number(day.slice(8))}</span>
+        {today ? <span className="text-[10px] text-white/60">Heute</span> : null}
       </h3>
-      {posts.length === 0 ? (
-        <p className="px-0.5 text-[11px] text-white/40">Nichts geplant</p>
-      ) : (
-        <ul className="flex flex-col gap-1.5">
+      {posts.length > 0 ? (
+        <ul className="flex flex-col gap-2">
           {posts.map((post) => (
             <li key={postKey(post)}>
-              <WeekPost post={post} onOpen={onOpenPost} />
+              <VisualCard post={post} density="week" onOpen={onOpenPost} />
             </li>
           ))}
         </ul>
-      )}
-    </section>
-  )
-}
-
-function WeekDayCard({
-  day,
-  today,
-  posts,
-  onOpenPost,
-}: {
-  day: string
-  today: boolean
-  posts: MetricoolPost[]
-  onOpenPost: (post: MetricoolPost) => void
-}) {
-  return (
-    <section
-      aria-current={today ? 'date' : undefined}
-      className={`min-w-0 rounded-2xl p-3 ${today ? 'bg-white/10 ring-1 ring-white/35' : 'bg-[var(--surface)]'}`}
-    >
-      <h3 className="mb-2 text-base font-medium leading-snug">
-        {formatCalendarDay(day)}
-        {today ? <span className="ml-2 text-sm font-normal text-white/70">Heute</span> : null}
-      </h3>
-      {posts.length === 0 ? (
-        <p className="text-sm text-white/55">Nichts geplant.</p>
-      ) : (
-        <ul className="space-y-2">
-          {posts.map((post) => (
-            <li key={postKey(post)}>
-              <PostCard post={post} onOpen={onOpenPost} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
-}
-
-function WeekPost({ post, onOpen }: { post: MetricoolPost; onOpen: (post: MetricoolPost) => void }) {
-  const image = previewImage(post.media)
-  return (
-    <button
-      type="button"
-      onClick={() => onOpen(post)}
-      className="flex w-full min-h-11 min-w-0 flex-col gap-1 rounded-xl bg-black/20 p-2 text-left transition active:scale-[0.99] hover:brightness-110"
-    >
-      <span className="text-xs font-medium">{formatViennaTime(post.dateTime)} Uhr</span>
-      <span className="flex flex-wrap gap-1">
-        {post.providers.map((provider) => (
-          <NetworkPill
-            key={`${provider.network}-${provider.postType ?? ''}`}
-            network={provider.network}
-            label={providerText(provider, 'short')}
-          />
-        ))}
-      </span>
-      {image ? (
-        // Beliebige https-Hosts von Metricool; next/image bräuchte eine feste Hostliste.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt="" referrerPolicy="no-referrer" className="h-16 w-full rounded-lg object-cover" />
       ) : null}
-      <span className="line-clamp-3 break-words text-xs leading-snug text-white/75">{post.text || 'Ohne Text'}</span>
-    </button>
+    </section>
   )
 }
 
 function MonthGrid({
   month,
   postsByDay,
-  selectedDay,
-  onSelectDay,
   onOpenPost,
+  onOpenDay,
 }: {
   month: string
   postsByDay: Map<string, MetricoolPost[]>
-  selectedDay: string | null
-  onSelectDay: (day: string) => void
   onOpenPost: (post: MetricoolPost) => void
+  onOpenDay: (day: string, posts: MetricoolPost[]) => void
 }) {
   const today = viennaTodayKey()
   const cells = buildMonthGrid(month)
@@ -589,68 +771,39 @@ function MonthGrid({
               </div>
             )
           }
-          const selected = selectedDay === cell.date
+          const visible = posts.slice(0, MONTH_CARD_LIMIT)
+          const hidden = posts.length - visible.length
           return (
             <div
               key={cell.date}
-              className={`min-w-0 rounded-xl ${selected ? 'bg-[var(--field)]' : 'bg-[var(--card)]/50'}`}
+              className={`min-w-0 overflow-hidden rounded-xl p-1 ${
+                cell.date === today ? 'bg-white/10 ring-1 ring-white/30' : posts.length > 0 ? 'bg-[var(--card)]/40' : ''
+              }`}
             >
-              <button
-                type="button"
-                onClick={() => onSelectDay(cell.date)}
-                aria-label={`${formatCalendarDay(cell.date)}, ${posts.length} Beiträge`}
-                aria-pressed={selected}
-                className={`flex w-full flex-col items-center gap-1 rounded-xl px-0.5 py-1 text-[11px] transition active:scale-95 sm:items-start sm:px-1.5 sm:text-sm ${
-                  cell.date === today ? 'ring-1 ring-white/80' : ''
-                }`}
-              >
-                <span className="font-medium">{dayNumber}</span>
-                <DayDots posts={posts} />
-              </button>
-              {posts.length > 0 ? (
-                <ul className="hidden gap-1 px-1 pb-1 sm:grid">
-                  {posts.slice(0, 2).map((post) => (
+              <p className="mb-1 text-center text-[11px] font-medium sm:text-left sm:px-0.5 sm:text-xs">{dayNumber}</p>
+              {visible.length > 0 ? (
+                <ul className="flex flex-col gap-1">
+                  {visible.map((post) => (
                     <li key={postKey(post)}>
-                      <button
-                        type="button"
-                        onClick={() => onOpenPost(post)}
-                        className="w-full truncate rounded-lg bg-white/10 px-1 py-0.5 text-left text-[10px] leading-tight"
-                      >
-                        {cellLabel(post)}
-                      </button>
+                      <VisualCard post={post} density="month" onOpen={onOpenPost} />
                     </li>
                   ))}
-                  {posts.length > 2 ? (
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => onSelectDay(cell.date)}
-                        className="px-1 text-[10px] text-white/60"
-                      >
-                        +{posts.length - 2}
-                      </button>
-                    </li>
-                  ) : null}
                 </ul>
+              ) : null}
+              {hidden > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenDay(cell.date, posts)}
+                  className="mt-1 w-full rounded-full bg-white/10 px-1 py-1 text-[10px] text-white/80 transition hover:bg-white/15"
+                >
+                  +{hidden} weitere
+                </button>
               ) : null}
             </div>
           )
         })}
       </div>
     </div>
-  )
-}
-
-function DayDots({ posts }: { posts: MetricoolPost[] }) {
-  if (posts.length === 0) return <span className="h-1.5 sm:hidden" />
-  const dots = uniqueNetworks(posts).slice(0, 3)
-  return (
-    <span className="flex items-center gap-0.5 sm:hidden" aria-hidden="true">
-      {dots.map((network) => (
-        <span key={network} className={`h-1.5 w-1.5 rounded-full ${networkMeta(network).dot}`} />
-      ))}
-      {posts.length > 1 ? <span className="text-[9px] text-white/70">{posts.length}</span> : null}
-    </span>
   )
 }
 
@@ -661,65 +814,241 @@ function PostList({
   postsByDay: Map<string, MetricoolPost[]>
   onOpenPost: (post: MetricoolPost) => void
 }) {
+  const today = viennaTodayKey()
+  const days = [...postsByDay.keys()]
+  const focus = days.includes(today) ? today : (days.find((day) => day > today) ?? null)
+
   return (
-    <div className="space-y-5">
-      {[...postsByDay.entries()].map(([day, posts]) => (
-        <section key={day}>
-          <h2 className="mb-2 text-sm font-medium text-white/80">{formatCalendarDay(day)}</h2>
-          <ul className="space-y-2">
-            {posts.map((post) => (
-              <li key={postKey(post)}>
-                <PostCard post={post} onOpen={onOpenPost} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+    <div className="space-y-6">
+      {days.map((day) => {
+        const posts = postsByDay.get(day) ?? []
+        const prominent = day === focus
+        const heading = day === today ? 'Heute' : prominent ? 'Als Nächstes' : formatCalendarDay(day)
+        return (
+          <section
+            key={day}
+            className={prominent ? 'rounded-3xl bg-white/10 p-3 ring-1 ring-white/15 sm:p-4' : undefined}
+          >
+            <h2 className={`mb-2 ${prominent ? 'text-lg font-medium' : 'text-sm font-medium text-white/75'}`}>
+              {heading}
+              {prominent ? <span className="ml-2 text-sm font-normal text-white/60">{formatCalendarDay(day)}</span> : null}
+            </h2>
+            <ul className="space-y-2">
+              {posts.map((post) => (
+                <li key={postKey(post)}>
+                  <VisualCard post={post} density="list" onOpen={onOpenPost} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      })}
     </div>
   )
 }
 
-function PostCard({ post, onOpen }: { post: MetricoolPost; onOpen: (post: MetricoolPost) => void }) {
-  const image = previewImage(post.media)
+function VisualCard({
+  post,
+  density,
+  onOpen,
+}: {
+  post: MetricoolPost
+  density: 'month' | 'week' | 'list'
+  onOpen: (post: MetricoolPost) => void
+}) {
+  const { approvals } = useApprovals()
+  const approval = approvals[postApprovalKey(post)]
+  const review = reviewPresentation(approval)
+  const format = postFormat(post)
+  const time = formatViennaTime(post.dateTime)
+  const caption = post.text.trim()
+  const auto = autoCardLabel(post, density === 'month')
+  const label = [
+    time && `${time} Uhr`,
+    review.label,
+    auto,
+    post.isAiGenerated ? 'KI' : null,
+    format.label,
+    caption.slice(0, 90),
+  ]
+    .filter(Boolean)
+    .join(', ')
+
+  if (density === 'month') {
+    return (
+      <button
+        type="button"
+        onClick={() => onOpen(post)}
+        aria-label={label}
+        className={`flex w-full min-w-0 flex-col overflow-hidden rounded-lg border-l-2 bg-black/25 text-left transition hover:brightness-110 active:scale-[0.99] sm:flex-row sm:items-center sm:gap-1 sm:p-1 ${review.bar}`}
+      >
+        <Thumb post={post} ratio="square" className="mx-auto w-11 shrink-0 sm:mx-0 sm:w-12" />
+        <span className="min-w-0 flex-1 px-1 py-0.5 sm:px-0">
+          <span className="flex items-center gap-1 text-[9px] text-white/80 sm:text-[10px]">
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${review.dot}`} aria-hidden="true" />
+            <span className="truncate">{time}</span>
+            <ChannelMarks post={post} limit={1} />
+          </span>
+          <span className="mt-0.5 flex flex-wrap items-center gap-1">
+            <ReviewChip review={review} compact />
+            <QuietMarks auto={auto} ai={post.isAiGenerated === true} />
+          </span>
+          {caption ? <span className="mt-0.5 hidden text-[10px] leading-tight text-white/60 sm:line-clamp-2">{caption}</span> : null}
+        </span>
+      </button>
+    )
+  }
+
+  if (density === 'week') {
+    return (
+      <button
+        type="button"
+        onClick={() => onOpen(post)}
+        aria-label={label}
+        className={`flex w-full min-w-0 flex-col overflow-hidden rounded-xl border-l-2 bg-black/25 text-left transition hover:brightness-110 active:scale-[0.99] ${review.bar}`}
+      >
+        <Thumb post={post} ratio="portrait" />
+        <span className="flex flex-wrap items-center gap-1 px-1.5 pt-1 text-[11px] text-white/85">
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${review.dot}`} aria-hidden="true" />
+          <span>{time}</span>
+          <ChannelMarks post={post} />
+          <QuietMarks auto={auto} ai={post.isAiGenerated === true} />
+        </span>
+        <span className="px-1.5 pt-1">
+          <ReviewChip review={review} />
+        </span>
+        {caption ? <span className="line-clamp-2 px-1.5 pb-1.5 pt-0.5 text-[11px] leading-snug text-white/70">{caption}</span> : null}
+      </button>
+    )
+  }
+
   return (
     <button
       type="button"
       onClick={() => onOpen(post)}
-      className="flex w-full gap-3 rounded-2xl bg-[var(--card)] p-3 text-left transition active:scale-[0.99] hover:brightness-110"
+      aria-label={label}
+      className={`flex w-full gap-3 rounded-2xl border-l-2 bg-[var(--card)] p-2.5 text-left transition hover:brightness-110 active:scale-[0.99] ${review.bar}`}
     >
-      {image ? (
+      <Thumb post={post} ratio="portrait" className="w-[4.75rem] shrink-0 rounded-xl" />
+      <span className="min-w-0 flex-1 py-0.5">
+        <span className="flex items-start justify-between gap-2">
+          <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+            <span className={`h-1.5 w-1.5 rounded-full ${review.dot}`} aria-hidden="true" />
+            {time} Uhr
+            <QuietMarks auto={auto} ai={post.isAiGenerated === true} />
+          </span>
+          <ReviewChip review={review} />
+        </span>
+        <span className="mt-1.5 flex">
+          <ChannelMarks post={post} />
+        </span>
+        {caption ? <span className="mt-1 line-clamp-2 text-sm leading-snug text-white/75">{caption}</span> : null}
+      </span>
+    </button>
+  )
+}
+
+function ReviewChip({
+  review,
+  compact = false,
+}: {
+  review: ReturnType<typeof reviewPresentation>
+  compact?: boolean
+}) {
+  return (
+    <span className={`inline-flex max-w-full shrink-0 items-center gap-1 truncate rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-tight ${review.pill}`}>
+      {review.kind === 'approved' ? <span aria-hidden="true">✓</span> : null}
+      <span className="truncate">{compact ? review.short : review.label}</span>
+    </span>
+  )
+}
+
+function QuietMarks({ auto, ai }: { auto: string | null; ai: boolean }) {
+  if (!auto && !ai) return null
+  return (
+    <span className="inline-flex items-center gap-1 text-[9px] font-medium tracking-wide text-white/45">
+      {auto ? <span>{auto}</span> : null}
+      {ai ? <span className="rounded bg-violet-400/40 px-1 text-white">KI</span> : null}
+    </span>
+  )
+}
+
+function Thumb({
+  post,
+  ratio,
+  className,
+}: {
+  post: MetricoolPost
+  ratio: 'square' | 'portrait'
+  className?: string
+}) {
+  const image = previewImage(post.media)
+  const format = postFormat(post)
+  const [failed, setFailed] = useState(false)
+  const ratioClass = ratio === 'portrait' ? 'aspect-[4/5]' : 'aspect-square'
+
+  return (
+    <span className={`relative block overflow-hidden bg-[#3a3830] ${ratioClass} ${className ?? ''}`}>
+      {image && !failed ? (
         // Beliebige https-Hosts von Metricool; next/image bräuchte eine feste Hostliste.
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={image}
           alt=""
           referrerPolicy="no-referrer"
-          className="h-16 w-16 shrink-0 rounded-xl object-cover"
+          className="h-full w-full object-cover"
+          onError={() => setFailed(true)}
         />
-      ) : post.media.length > 0 ? (
-        <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-[var(--field)] text-[10px] text-white/70">
-          Video
+      ) : (
+        <span className="flex h-full w-full items-center justify-center text-white/35">
+          {ratio === 'portrait' ? <FormatGlyph id={format.id} large /> : null}
         </span>
-      ) : null}
-      <span className="min-w-0 flex-1">
-        <span className="flex items-start justify-between gap-2">
-          <span className="text-sm font-medium">{formatViennaTime(post.dateTime)} Uhr</span>
-          <StatusBadge status={post.status} />
-        </span>
-        <span className="mt-1 flex flex-wrap gap-1">
-          {post.providers.map((provider) => (
-            <NetworkPill key={`${provider.network}-${provider.postType ?? ''}`} network={provider.network} label={providerText(provider, 'full')} />
-          ))}
-        </span>
-        <span className="mt-1 line-clamp-2 block text-sm text-white/75">{post.text || 'Ohne Text'}</span>
+      )}
+      <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-md bg-black/55 text-white shadow-sm">
+        <FormatGlyph id={format.id} />
       </span>
-    </button>
+    </span>
   )
 }
 
-function PostDialog({ post, onClose }: { post: MetricoolPost; onClose: () => void }) {
+function ChannelMarks({ post, limit = 2 }: { post: MetricoolPost; limit?: number }) {
+  const unique = [...new Set(post.networks)]
+  const networks = unique.slice(0, limit)
+  const extra = unique.length - networks.length
+  if (networks.length === 0) return null
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1">
+      {networks.map((network) => {
+        const meta = networkMeta(network)
+        return (
+          <span
+            key={network}
+            title={meta.label}
+            className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-white/10 px-1 text-[8px] font-medium tracking-tight text-white/80"
+          >
+            {meta.short}
+          </span>
+        )
+      })}
+      {extra > 0 ? <span className="text-[9px] text-white/50">+{extra}</span> : null}
+    </span>
+  )
+}
+
+function DetailDrawer({
+  state,
+  onClose,
+  onOpenPost,
+  onBack,
+}: {
+  state: DrawerState
+  onClose: () => void
+  onOpenPost: (post: MetricoolPost, back?: DayBundle) => void
+  onBack: (day: DayBundle) => void
+}) {
   const titleId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
+  const post = state.kind === 'post' ? state.post : null
 
   useEffect(() => {
     closeRef.current?.focus()
@@ -733,113 +1062,323 @@ function PostDialog({ post, onClose }: { post: MetricoolPost; onClose: () => voi
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = previous
     }
-  }, [onClose])
+  }, [onClose, state])
 
-  const day = viennaDateKey(post.dateTime)
+  const title =
+    state.kind === 'day'
+      ? formatCalendarDay(state.day)
+      : formatCalendarDay(viennaDateKey(state.post.dateTime))
 
   return createPortal(
-    <div
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-6"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-[80]">
+      <button type="button" aria-label="Schließen" className="absolute inset-0 bg-black/55" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-[var(--card)] p-4 shadow-xl sm:max-w-lg sm:rounded-3xl sm:p-6"
-        onClick={(event) => event.stopPropagation()}
+        className="absolute inset-x-0 bottom-0 flex max-h-[92vh] flex-col overflow-hidden rounded-t-3xl bg-[#6f6c5a] shadow-2xl md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:w-[28rem] md:rounded-none md:border-l md:border-white/10"
       >
-        <div className="mb-3 flex items-start justify-between gap-3">
-          <div>
+        <div className="flex items-start justify-between gap-3 px-4 pb-2 pt-4 sm:px-5">
+          <div className="min-w-0">
             <p id={titleId} className="text-base font-medium">
-              {formatCalendarDay(day)}
+              {title}
             </p>
-            <p className="text-sm text-white/70">
-              {formatViennaTime(post.dateTime)} Uhr · Europe/Vienna
-            </p>
+            {post ? (
+              <p className="text-sm text-white/65">
+                {formatViennaTime(post.dateTime)} Uhr · Europe/Vienna
+              </p>
+            ) : (
+              <p className="text-sm text-white/65">
+                {state.kind === 'day' ? `${state.posts.length} ${state.posts.length === 1 ? 'Beitrag' : 'Beiträge'}` : ''}
+              </p>
+            )}
           </div>
           <button
             ref={closeRef}
             type="button"
             onClick={onClose}
-            className="rounded-full bg-[var(--field)] px-3 py-1.5 text-sm transition active:scale-95"
+            className="rounded-full bg-black/25 px-3 py-1.5 text-sm transition active:scale-95"
           >
             Schließen
           </button>
         </div>
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <StatusBadge status={post.status} />
-          {post.providers.map((provider) => (
-            <NetworkPill
-              key={`${provider.network}-${provider.postType ?? ''}`}
-              network={provider.network}
-              label={providerText(provider, 'full')}
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 sm:px-5">
+          {state.kind === 'day' ? (
+            <ul className="space-y-2">
+              {state.posts.map((item) => (
+                <li key={postKey(item)}>
+                  <VisualCard
+                    post={item}
+                    density="list"
+                    onOpen={(next) => onOpenPost(next, { day: state.day, posts: state.posts })}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <PostDetail
+              post={state.post}
+              onBack={state.back ? () => onBack(state.back as DayBundle) : null}
             />
-          ))}
+          )}
         </div>
-        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{post.text || 'Ohne Text'}</p>
-        {post.tags.length > 0 ? (
-          <p className="mt-3 text-xs text-white/60">Tags: {post.tags.join(', ')}</p>
-        ) : null}
-        {post.media.length > 0 ? (
-          <ul className="mt-4 space-y-3">
-            {post.media.map((url) => (
-              <li key={url}>
-                <MediaPreview url={url} />
-              </li>
-            ))}
-          </ul>
-        ) : null}
       </div>
     </div>,
     document.body,
   )
 }
 
-function MediaPreview({ url }: { url: string }) {
+function PostDetail({ post, onBack }: { post: MetricoolPost; onBack: (() => void) | null }) {
+  const format = postFormat(post)
+  const image = previewImage(post.media)
+  const video = post.media.find((url) => isVideoUrl(url))
+  const ai = aiText(post)
+  const day = viennaDateKey(post.dateTime)
+  return (
+    <div>
+      {onBack ? (
+        <button type="button" onClick={onBack} className="mb-3 text-sm text-white/70 underline underline-offset-2">
+          ← Alle Beiträge des Tages
+        </button>
+      ) : null}
+      <HeroMedia post={post} image={image} video={video ?? null} />
+      <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed">{post.text.trim() || 'Ohne Text'}</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <MetaPill>{publishText(post)}</MetaPill>
+        <MetaPill tone={ai.tone}>{ai.text}</MetaPill>
+        {post.networks.map((network) => (
+          <span key={network} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-white/80">
+            <span className={`h-1.5 w-1.5 rounded-full ${networkMeta(network).dot}`} aria-hidden="true" />
+            {networkMeta(network).label}
+          </span>
+        ))}
+        <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium">{format.label}</span>
+        <MetaPill>{`${formatCalendarDay(day)} · ${formatViennaTime(post.dateTime)} Uhr`}</MetaPill>
+      </div>
+      {post.tags.length > 0 ? <p className="mt-3 text-xs text-white/55">Tags: {post.tags.join(', ')}</p> : null}
+      <ApprovalPanel post={post} />
+    </div>
+  )
+}
+
+function MetaPill({ children, tone = 'neutral' }: { children: string; tone?: 'neutral' | 'on' | 'off' | 'unknown' }) {
+  const toneClass =
+    tone === 'on'
+      ? 'bg-violet-400/45 text-white ring-1 ring-violet-200/70'
+      : tone === 'off' || tone === 'unknown'
+        ? 'bg-white/5 text-white/55'
+        : 'bg-white/10 text-white/85'
+  return (
+    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium ${tone === 'unknown' ? 'italic' : ''} ${toneClass}`}>
+      {children}
+    </span>
+  )
+}
+
+function ApprovalPanel({ post }: { post: MetricoolPost }) {
+  const { approvals, demo, save } = useApprovals()
+  const approval = approvals[postApprovalKey(post)]
+  const review = reviewPresentation(approval)
+  const approvalKey = `${post.id}:${approval?.status ?? ''}:${approval?.updatedAt ?? ''}:${approval?.comment ?? ''}`
+  const [seenApproval, setSeenApproval] = useState(approvalKey)
+  const [note, setNote] = useState(approval?.comment ?? '')
+  const [rejecting, setRejecting] = useState(false)
+  const [saving, setSaving] = useState<null | 'approve' | 'reject' | 'note' | 'reset'>(null)
+  const [error, setError] = useState<string | null>(null)
+  const noteRef = useRef<HTMLTextAreaElement>(null)
+  const noteId = useId()
+  const decided =
+    approval?.status === 'approved' || approval?.status === 'rejected' || approval?.status === 'changes_requested'
+  if (seenApproval !== approvalKey) {
+    setSeenApproval(approvalKey)
+    setNote(approval?.comment ?? '')
+    setRejecting(false)
+    setError(null)
+  }
+
+  async function commit(kind: 'approve' | 'reject' | 'note' | 'reset') {
+    setSaving(kind)
+    setError(null)
+    const comment = note.trim() ? note.trim() : null
+    const status: ApprovalStatus | null =
+      kind === 'approve'
+        ? 'approved'
+        : kind === 'reject'
+          ? comment
+            ? 'changes_requested'
+            : 'rejected'
+          : kind === 'reset'
+            ? 'pending'
+            : null
+    const result = await save({ postKey: postApprovalKey(post), status, comment })
+    setSaving(null)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    setRejecting(false)
+  }
+
+  return (
+    <section className="mt-5 rounded-2xl bg-black/20 p-3" aria-label="Freigabe und Notizen">
+      <h3 className="text-sm font-medium">Freigabe & Notizen</h3>
+      <p className="mt-2">
+        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${review.pill}`}>
+          <span className={`h-1.5 w-1.5 rounded-full ${review.dot}`} aria-hidden="true" />
+          {review.label}
+        </span>
+      </p>
+      {approval ? (
+        <p className="mt-2 text-xs text-white/70">
+          {[approval.updatedByName, formatApprovalTime(approval.updatedAt)].filter(Boolean).join(' · ')}
+        </p>
+      ) : (
+        <p className="mt-2 text-xs text-white/55">Noch keine Reaktion.</p>
+      )}
+      {approval?.comment ? <p className="mt-2 whitespace-pre-wrap text-sm text-white/85">{approval.comment}</p> : null}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={saving !== null}
+          onClick={() => commit('approve')}
+          className="inline-flex min-h-11 items-center rounded-full bg-emerald-500 px-4 text-sm font-medium text-white transition active:scale-95 disabled:opacity-60"
+        >
+          {saving === 'approve' ? 'Speichert…' : 'Freigeben'}
+        </button>
+        <button
+          type="button"
+          disabled={saving !== null}
+          onClick={() => {
+            setRejecting(true)
+            noteRef.current?.focus()
+          }}
+          className="inline-flex min-h-11 items-center rounded-full bg-rose-500 px-4 text-sm font-medium text-white transition active:scale-95 disabled:opacity-60"
+        >
+          Ablehnen
+        </button>
+      </div>
+      {rejecting ? (
+        <p className="mt-2 text-xs leading-relaxed text-amber-50/90">
+          Optionaler Hinweis. Mit Text wird eine Änderung angefragt, ohne Text wird der Beitrag abgelehnt.
+        </p>
+      ) : null}
+      <label className="mt-4 block text-xs font-medium text-white/70" htmlFor={noteId}>
+        Notiz
+      </label>
+      <textarea
+        ref={noteRef}
+        id={noteId}
+        value={note}
+        maxLength={1000}
+        rows={3}
+        onChange={(event) => setNote(event.target.value)}
+        placeholder="Hinweis für das AWG-Team"
+        className="mt-1 w-full resize-y rounded-xl border border-white/10 bg-black/25 px-3 py-2 text-sm text-white outline-none placeholder:text-white/35"
+      />
+      <div className="mt-2 flex flex-wrap gap-2">
+        {rejecting ? (
+          <button
+            type="button"
+            disabled={saving !== null}
+            onClick={() => commit('reject')}
+            className="inline-flex min-h-11 items-center rounded-full bg-rose-500 px-4 text-sm font-medium text-white transition active:scale-95 disabled:opacity-60"
+          >
+            {saving === 'reject' ? 'Speichert…' : 'Ablehnung senden'}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          disabled={saving !== null}
+          onClick={() => commit('note')}
+          className="inline-flex min-h-11 items-center rounded-full bg-white/10 px-4 text-sm font-medium transition active:scale-95 disabled:opacity-60"
+        >
+          {saving === 'note' ? 'Speichert…' : 'Notiz speichern'}
+        </button>
+        {decided ? (
+          <button
+            type="button"
+            disabled={saving !== null}
+            onClick={() => commit('reset')}
+            className="inline-flex min-h-11 items-center rounded-full px-3 text-sm text-white/70 underline disabled:opacity-60"
+          >
+            {saving === 'reset' ? 'Speichert…' : 'Zurücksetzen'}
+          </button>
+        ) : null}
+      </div>
+      {demo ? <p className="mt-3 text-[11px] text-white/50">Demo-Modus: wird nicht gespeichert.</p> : null}
+      {error ? (
+        <p className="mt-2 text-sm text-rose-100" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  )
+}
+
+function HeroMedia({ post, image, video }: { post: MetricoolPost; image: string | null; video: string | null }) {
   const [failed, setFailed] = useState(false)
-  if (failed) return <p className="text-xs text-white/50">Vorschau nicht verfügbar.</p>
-  if (isVideoUrl(url)) {
+  const format = postFormat(post)
+  if (image && !failed) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={image}
+        alt=""
+        referrerPolicy="no-referrer"
+        className="aspect-[4/5] max-h-[58vh] w-full rounded-2xl object-cover md:max-h-[70vh]"
+        onError={() => setFailed(true)}
+      />
+    )
+  }
+  if (video && !failed) {
     return (
       <video
         controls
         preload="metadata"
-        src={url}
-        className="max-h-80 w-full rounded-2xl bg-black"
+        src={video}
+        className="aspect-[4/5] max-h-[58vh] w-full rounded-2xl bg-black object-cover md:max-h-[70vh]"
         onError={() => setFailed(true)}
       />
     )
   }
   return (
-    // Beliebige https-Hosts von Metricool; next/image bräuchte eine feste Hostliste.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={url}
-      alt="Medienvorschau"
-      referrerPolicy="no-referrer"
-      className="max-h-80 w-full rounded-2xl object-contain"
-      onError={() => setFailed(true)}
-    />
+    <div className="flex aspect-[4/5] w-full items-center justify-center rounded-2xl bg-[#3a3830] text-white/35">
+      <FormatGlyph id={format.id} large />
+    </div>
   )
 }
 
-function NetworkPill({ network, label }: { network: string; label: string }) {
+function FormatGlyph({ id, large = false }: { id: PostFormatId; large?: boolean }) {
+  const className = large ? 'h-8 w-8' : 'h-3 w-3'
+  if (id === 'reel' || id === 'video') {
+    return (
+      <svg viewBox="0 0 12 12" className={className} aria-hidden="true">
+        <path d="M4 2.4v7.2L10 6 4 2.4z" fill="currentColor" />
+      </svg>
+    )
+  }
+  if (id === 'story') {
+    return (
+      <svg viewBox="0 0 12 12" className={className} aria-hidden="true">
+        <circle cx="6" cy="6" r="3.3" fill="none" stroke="currentColor" strokeWidth="1.3" />
+        <circle cx="6" cy="6" r="1.15" fill="currentColor" />
+      </svg>
+    )
+  }
+  if (id === 'karussell') {
+    return (
+      <svg viewBox="0 0 12 12" className={className} aria-hidden="true">
+        <rect x="1.1" y="3.3" width="6.4" height="6.4" rx="1" fill="none" stroke="currentColor" strokeWidth="1.2" />
+        <path d="M4.2 3.2V2.4A1 1 0 0 1 5.2 1.4h5.2a1 1 0 0 1 1 1v5.2a1 1 0 0 1-1 1h-.8" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      </svg>
+    )
+  }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px]">
-      <span className={`h-1.5 w-1.5 rounded-full ${networkMeta(network).dot}`} aria-hidden="true" />
-      {label}
-    </span>
+    <svg viewBox="0 0 12 12" className={className} aria-hidden="true">
+      <rect x="1.4" y="2.2" width="9.2" height="7.6" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M2.2 8.3 4.5 6l1.7 1.5L8 5.8l1.8 2.5" fill="none" stroke="currentColor" strokeWidth="1.1" />
+    </svg>
   )
-}
-
-function StatusBadge({ status }: { status: MetricoolPostStatus }) {
-  const tone =
-    status === 'Entwurf'
-      ? 'bg-amber-300/20 text-amber-50'
-      : status === 'Zur Freigabe'
-        ? 'bg-sky-300/20 text-sky-50'
-        : 'bg-emerald-400/20 text-emerald-50'
-  return <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] ${tone}`}>{status}</span>
 }
 
 function Notice({ children }: { children: React.ReactNode }) {
@@ -866,22 +1405,45 @@ function groupByDay(posts: MetricoolPost[]): Map<string, MetricoolPost[]> {
   return groups
 }
 
-function uniqueNetworks(posts: MetricoolPost[]): string[] {
-  const seen = new Set<string>()
-  for (const post of posts) {
-    for (const network of post.networks) seen.add(network)
-  }
-  return [...seen]
-}
-
 function postKey(post: MetricoolPost): string {
-  return post.uuid ?? post.id
+  return postApprovalKey(post)
 }
 
-function cellLabel(post: MetricoolPost): string {
-  if (post.providers.length === 0) return 'Beitrag'
-  return post.providers
-    .slice(0, 2)
-    .map((provider) => providerText(provider, 'short'))
-    .join(' · ')
+function initialApprovals(payload: ContentCalendarPayload): Record<string, ContentApproval> {
+  return payload.demo ? seedDemoApprovals(payload.posts) : payload.approvals
+}
+
+function approvalSyncKey(payload: ContentCalendarPayload): string {
+  if (payload.demo) return `demo:${payload.month}:${payload.posts.map((post) => post.id).join('|')}`
+  const stamp = Object.keys(payload.approvals)
+    .sort()
+    .map((key) => {
+      const item = payload.approvals[key]
+      return `${key}:${item.status}:${item.updatedAt}:${item.comment ?? ''}`
+    })
+    .join('|')
+  return `live:${payload.selectedCompanyId ?? ''}:${payload.month}:${stamp}`
+}
+
+function isApprovalPayload(value: unknown): value is ContentApproval {
+  if (!value || typeof value !== 'object') return false
+  const row = value as Partial<ContentApproval>
+  return (
+    typeof row.postKey === 'string' &&
+    (row.status === 'pending' || row.status === 'approved' || row.status === 'changes_requested' || row.status === 'rejected') &&
+    typeof row.updatedAt === 'string'
+  )
+}
+
+function formatApprovalTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('de-AT', {
+    timeZone: 'Europe/Vienna',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
 }

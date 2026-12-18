@@ -1,0 +1,194 @@
+import {
+  NETWORK_ORDER,
+  isVideoUrl,
+  networkMeta,
+  postApprovalKey,
+  postFallsInDateRange,
+  shiftDateKey,
+  viennaMondayKey,
+  type MetricoolPost,
+  type MetricoolPostStatus,
+} from '@/lib/metricool-model'
+import type { CalendarAnsicht, ContentApproval } from '@/lib/content-kalender-types'
+
+export type PostFormatId = 'post' | 'reel' | 'story' | 'karussell' | 'video'
+
+export type PostFormat = {
+  id: PostFormatId
+  label: string
+}
+
+const STATUS_ORDER: MetricoolPostStatus[] = ['Entwurf', 'Zur Freigabe', 'Geplant']
+
+export type ApprovalFilter = 'alle' | 'needs' | 'approved' | 'changes'
+
+export type ReviewKind = 'needs' | 'approved' | 'changes' | 'rejected'
+
+export function approvalGroup(approval: ContentApproval | undefined): Exclude<ApprovalFilter, 'alle'> {
+  if (approval?.status === 'approved') return 'approved'
+  if (approval?.status === 'changes_requested' || approval?.status === 'rejected') return 'changes'
+  return 'needs'
+}
+
+export function reviewPresentation(approval: ContentApproval | undefined): {
+  kind: ReviewKind
+  label: string
+  short: string
+  bar: string
+  dot: string
+  pill: string
+} {
+  if (approval?.status === 'approved') {
+    return {
+      kind: 'approved',
+      label: 'Freigegeben',
+      short: 'Frei',
+      bar: 'border-l-emerald-300/80',
+      dot: 'bg-emerald-300',
+      pill: 'bg-emerald-300/15 text-emerald-50',
+    }
+  }
+  if (approval?.status === 'rejected') {
+    return {
+      kind: 'rejected',
+      label: 'Abgelehnt',
+      short: 'Abgelehnt',
+      bar: 'border-l-rose-300/80',
+      dot: 'bg-rose-300',
+      pill: 'bg-rose-300/15 text-rose-50',
+    }
+  }
+  if (approval?.status === 'changes_requested') {
+    return {
+      kind: 'changes',
+      label: 'Änderung gewünscht',
+      short: 'Änderung',
+      bar: 'border-l-amber-200/80',
+      dot: 'bg-amber-200',
+      pill: 'bg-amber-200/15 text-amber-50',
+    }
+  }
+  return {
+    kind: 'needs',
+    label: 'Zur Freigabe',
+    short: 'Freigabe',
+    bar: 'border-l-amber-200/80',
+    dot: 'bg-amber-200',
+    pill: 'bg-amber-200/20 text-amber-50',
+  }
+}
+
+export function publishText(post: MetricoolPost): string {
+  if (post.autoPublish === true) return 'Veröffentlichung: Automatisch'
+  if (post.autoPublish === false) return 'Veröffentlichung: Manuell'
+  return 'Veröffentlichung: Nicht angegeben'
+}
+
+export function autoCardLabel(post: MetricoolPost, compact: boolean): string | null {
+  if (post.autoPublish === true) return 'Auto'
+  if (post.autoPublish === false) return compact ? 'Man.' : 'Manuell'
+  return null
+}
+
+export function aiText(post: MetricoolPost): { text: string; tone: 'on' | 'off' | 'unknown' } {
+  if (post.isAiGenerated === true) return { text: 'KI-Kennzeichnung: An', tone: 'on' }
+  if (post.isAiGenerated === false) return { text: 'KI-Kennzeichnung: Aus', tone: 'off' }
+  return { text: 'KI-Kennzeichnung: Nicht angegeben', tone: 'unknown' }
+}
+
+export function seedDemoApprovals(posts: MetricoolPost[]): Record<string, ContentApproval> {
+  const now = Date.now()
+  const map: Record<string, ContentApproval> = {}
+  for (const post of posts) {
+    const postKey = postApprovalKey(post)
+    if (post.id.includes('demo-fb-ig')) {
+      map[postKey] = {
+        postKey,
+        status: 'approved',
+        comment: null,
+        updatedByName: 'Lena Hofer',
+        updatedAt: new Date(now - 1000 * 60 * 60 * 26).toISOString(),
+      }
+    } else if (post.id.includes('demo-li-empfehlung')) {
+      map[postKey] = {
+        postKey,
+        status: 'changes_requested',
+        comment: 'Bitte den letzten Satz kürzer fassen.',
+        updatedByName: 'Lena Hofer',
+        updatedAt: new Date(now - 1000 * 60 * 45).toISOString(),
+      }
+    }
+  }
+  return map
+}
+
+export function postFormat(post: MetricoolPost): PostFormat {
+  const types = post.providers.map((provider) => (provider.postType ?? '').toLowerCase())
+  if (types.some((type) => type.includes('story'))) return { id: 'story', label: 'Story' }
+  if (types.some((type) => type.includes('reel'))) return { id: 'reel', label: 'Reel' }
+  if (types.some((type) => type.includes('karussell') || type.includes('carousel') || type.includes('album'))) {
+    return { id: 'karussell', label: 'Karussell' }
+  }
+  const stills = post.media.filter((url) => !isVideoUrl(url))
+  if (stills.length > 1) return { id: 'karussell', label: 'Karussell' }
+  if (types.some((type) => type.includes('video') || type.includes('short')) || post.media.some((url) => isVideoUrl(url))) {
+    return { id: 'video', label: 'Video' }
+  }
+  return { id: 'post', label: 'Post' }
+}
+
+export function channelsIn(posts: MetricoolPost[]): string[] {
+  const present = new Set<string>()
+  for (const post of posts) {
+    for (const network of post.networks) present.add(network)
+  }
+  const known = NETWORK_ORDER.filter((network) => present.has(network))
+  const rest = [...present].filter((network) => !known.includes(network as (typeof NETWORK_ORDER)[number])).sort()
+  return [...known, ...rest]
+}
+
+export function statusesIn(posts: MetricoolPost[]): MetricoolPostStatus[] {
+  const present = new Set(posts.map((post) => post.status))
+  return STATUS_ORDER.filter((status) => present.has(status))
+}
+
+export function filterPosts(
+  posts: MetricoolPost[],
+  channel: string,
+  status: MetricoolPostStatus | 'alle',
+  approval: ApprovalFilter = 'alle',
+  approvals: Record<string, ContentApproval> = {},
+): MetricoolPost[] {
+  return posts.filter((post) => {
+    if (channel !== 'alle' && !post.networks.includes(channel)) return false
+    if (status !== 'alle' && post.status !== status) return false
+    if (approval !== 'alle' && approvalGroup(approvals[postApprovalKey(post)]) !== approval) return false
+    return true
+  })
+}
+
+export function weekMetricLabel(posts: MetricoolPost[], ansicht: CalendarAnsicht, week: string | null, month: string): string {
+  if (ansicht === 'woche') {
+    const monday = week ?? viennaMondayKey()
+    const current = monday === viennaMondayKey()
+    return countLabel(posts.length, current ? 'diese Woche' : 'in dieser Woche')
+  }
+
+  const monday = viennaMondayKey()
+  const end = shiftDateKey(monday, 6)
+  const weekTouchesMonth = monday.slice(0, 7) === month || end.slice(0, 7) === month
+  if (weekTouchesMonth) {
+    const count = posts.filter((post) => postFallsInDateRange(post, monday, end)).length
+    return countLabel(count, 'diese Woche')
+  }
+  return countLabel(posts.length, 'in diesem Monat')
+}
+
+export function channelLabel(network: string): string {
+  return networkMeta(network).label
+}
+
+function countLabel(count: number, period: string): string {
+  const noun = count === 1 ? 'Beitrag' : 'Beiträge'
+  return `${count} ${noun} ${period}`
+}

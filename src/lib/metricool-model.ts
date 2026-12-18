@@ -35,6 +35,17 @@ export type MetricoolPost = {
   draft: boolean
   status: MetricoolPostStatus
   tags: string[]
+  /** true = automatisch, false = manuell, null = Metricool führt das Feld nicht. */
+  autoPublish: boolean | null
+  /** true, sobald ein Kanal KI meldet; false bei explizitem false; sonst null. */
+  isAiGenerated: boolean | null
+}
+
+/** Stabiler Schlüssel für die Kundenfreigabe: Metricool-uuid, sonst die Post-ID. */
+export function postApprovalKey(post: { uuid: string | null; id: string }): string {
+  const uuid = post.uuid?.trim()
+  if (uuid) return uuid
+  return String(post.id)
 }
 
 export type MetricoolBrand = {
@@ -358,6 +369,8 @@ function normalizePost(raw: Record<string, unknown>, index: number): MetricoolPo
     draft,
     status,
     tags: readTags(raw),
+    autoPublish: readAutoPublish(raw),
+    isAiGenerated: readAiGenerated(raw),
   }
 }
 
@@ -441,26 +454,89 @@ function labelPostType(value: string): string {
 }
 
 function readStatus(raw: Record<string, unknown>): { draft: boolean; status: MetricoolPostStatus } {
-  const chunks: string[] = []
-  for (const key of ['status', 'state', 'approvalStatus', 'reviewStatus', 'publicationStatus']) {
-    const value = raw[key]
-    if (typeof value === 'string') chunks.push(value)
-  }
-  const joined = chunks.join(' ')
-  const draft =
-    raw.draft === true ||
-    raw.draft === 'true' ||
-    raw.draft === 1 ||
-    /draft|entwurf/i.test(joined)
-  const pending =
+  const joined = collectStatusText(raw)
+  const draftFlag = raw.draft === true || raw.draft === 'true' || raw.draft === 1
+  const draftText = /draft|entwurf/i.test(joined)
+  const reviewText =
+    /approval|review|pending_approval|pending approval|in_review|freigabe|awaiting/i.test(joined) &&
+    !/approved|published|rejected/i.test(joined)
+  const reviewFlag =
+    draftFlag ||
     raw.inReview === true ||
     raw.pendingApproval === true ||
     raw.forApproval === true ||
-    (/review|approval|pending|awaiting|freigabe|in_review/i.test(joined) &&
-      !/approved|published|rejected/i.test(joined))
-  if (draft) return { draft: true, status: 'Entwurf' }
-  if (pending) return { draft: false, status: 'Zur Freigabe' }
+    reviewText
+  if (reviewFlag) return { draft: draftFlag || draftText, status: 'Zur Freigabe' }
+  if (draftText) return { draft: true, status: 'Entwurf' }
   return { draft: false, status: 'Geplant' }
+}
+
+function collectStatusText(raw: Record<string, unknown>): string {
+  const chunks: string[] = []
+  for (const key of ['status', 'state', 'approvalStatus', 'reviewStatus', 'publicationStatus', 'detailedStatus']) {
+    pushStatusChunk(chunks, raw[key], 0)
+  }
+  const providers = raw.providers
+  if (Array.isArray(providers)) {
+    for (const item of providers) {
+      if (typeof item === 'string') pushStatusChunk(chunks, item, 0)
+      else if (isRecord(item)) {
+        pushStatusChunk(chunks, item.status, 0)
+        pushStatusChunk(chunks, item.detailedStatus, 0)
+        pushStatusChunk(chunks, item.state, 0)
+      }
+    }
+  }
+  return chunks.join(' ')
+}
+
+function pushStatusChunk(chunks: string[], value: unknown, depth: number) {
+  if (depth > 2) return
+  if (typeof value === 'string' && value.trim()) {
+    chunks.push(value.trim())
+    return
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    chunks.push(String(value))
+    return
+  }
+  if (!isRecord(value)) return
+  for (const key of ['status', 'state', 'name', 'detailedStatus']) pushStatusChunk(chunks, value[key], depth + 1)
+}
+
+const AI_FIELDS: Array<[string, string]> = [
+  ['instagramData', 'isAiGenerated'],
+  ['threadsData', 'isAiGenerated'],
+  ['tiktokData', 'isAigc'],
+  ['facebookData', 'isAiGenerated'],
+]
+
+function readAutoPublish(raw: Record<string, unknown>): boolean | null {
+  if ('autoPublish' in raw) {
+    const value = readBoolean(raw.autoPublish)
+    if (value !== null) return value
+  }
+  const instagram = raw.instagramData
+  if (isRecord(instagram) && 'autoPublish' in instagram) return readBoolean(instagram.autoPublish)
+  return null
+}
+
+function readAiGenerated(raw: Record<string, unknown>): boolean | null {
+  let sawFalse = false
+  for (const [group, field] of AI_FIELDS) {
+    const data = raw[group]
+    if (!isRecord(data) || !(field in data)) continue
+    const value = readBoolean(data[field])
+    if (value === true) return true
+    if (value === false) sawFalse = true
+  }
+  return sawFalse ? false : null
+}
+
+function readBoolean(value: unknown): boolean | null {
+  if (value === true || value === 1 || value === '1' || value === 'true') return true
+  if (value === false || value === 0 || value === '0' || value === 'false') return false
+  return null
 }
 
 function readTags(raw: Record<string, unknown>): string[] {
