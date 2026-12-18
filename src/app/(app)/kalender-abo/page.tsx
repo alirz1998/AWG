@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { headers } from 'next/headers'
+import { getActiveViewAs } from '@/lib/view-as-server'
 
 export default async function KalenderAboPage() {
   const supabase = await createClient()
@@ -11,6 +12,33 @@ export default async function KalenderAboPage() {
   } = await supabase.auth.getUser()
   if (!user) {
     redirect('/login')
+  }
+
+  const viewAs = await getActiveViewAs(supabase)
+  if (viewAs) {
+    const feedUrl = 'https://vorschau.invalid/api/kalender/demo-vorschau'
+    return (
+      <div className="mx-auto max-w-lg p-4 sm:p-8">
+        <Link href="/dashboard" className="text-sm text-white/60 underline">
+          ← Zurück zum Dashboard
+        </Link>
+        <h1 className="mb-1 mt-4 text-2xl font-light">Kalender abonnieren</h1>
+        <p className="mb-6 text-sm text-white/70">
+          {viewAs.mode === 'demo'
+            ? `So sieht ${viewAs.companyName} die Abo-Seite. Es wird kein persönlicher Kalender-Link erzeugt.`
+            : `Vorschau für ${viewAs.companyName}. Es wird kein Kalender-Link angelegt und nichts gespeichert.`}
+        </p>
+
+        <div className="mb-6 rounded-2xl bg-[var(--card)] p-4">
+          <p className="mb-1 text-sm font-medium">Beispiel-Link (nicht aktiv)</p>
+          <p className="break-all text-sm text-white/70">{feedUrl}</p>
+        </div>
+
+        <p className="rounded-full border border-white/20 px-4 py-3 text-center text-sm text-white/60">
+          Hinzufügen ist in der Kunden-Ansicht deaktiviert
+        </p>
+      </div>
+    )
   }
 
   let { data: tokenRow } = await supabase

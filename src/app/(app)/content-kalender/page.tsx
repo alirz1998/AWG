@@ -60,7 +60,7 @@ export default async function ContentKalenderPage({
 }
 
 function refreshHinweis(payload: ContentCalendarPayload): string | null {
-  if (!payload.linked || !payload.configured) return null
+  if (payload.demo || !payload.linked || !payload.configured) return null
   if (payload.refreshLimited) return 'warte'
   if (payload.quotaLimited) return 'kontingent'
   if (payload.error) return 'fehler'

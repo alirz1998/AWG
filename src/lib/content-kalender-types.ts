@@ -20,6 +20,7 @@ export type ContentCalendarPayload = {
   fromCache: boolean
   refreshLimited: boolean
   quotaLimited: boolean
+  demo: boolean
   error: string | null
 }
 
@@ -57,6 +58,7 @@ export function emptyCalendarPayload(month: string, isStaff: boolean): ContentCa
     fromCache: false,
     refreshLimited: false,
     quotaLimited: false,
+    demo: false,
     error: null,
   }
 }

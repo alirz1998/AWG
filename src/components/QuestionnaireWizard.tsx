@@ -402,7 +402,7 @@ export default function QuestionnaireWizard({
   }
 
   return (
-    <div id="fragebogen-top" className="mx-auto max-w-2xl scroll-mt-4 px-4 py-6 pb-24 sm:px-8 sm:py-8">
+    <div id="fragebogen-top" className="mx-auto max-w-2xl scroll-mt-[calc(var(--staff-bar,0px)+1rem)] px-4 py-6 pb-24 sm:px-8 sm:py-8">
       <Link href={backHref} className="text-sm text-white/60 underline">
         ← Zurück
       </Link>
@@ -420,7 +420,7 @@ export default function QuestionnaireWizard({
           : 'Zwölf Fragen in vier Abschnitten. Zwischenspeichern geht jederzeit.'}
       </p>
 
-      <div className="sticky top-0 z-20 -mx-4 mt-5 border-b border-white/10 bg-[var(--background)] px-4 py-3 sm:-mx-8 sm:px-8">
+      <div className="sticky top-[var(--staff-bar,0px)] z-20 -mx-4 mt-5 border-b border-white/10 bg-[var(--background)] px-4 py-3 sm:-mx-8 sm:px-8">
         <div className="mb-2 flex items-baseline justify-between gap-3 text-xs text-white/70">
           <span>
             {answered} von {total} Pflichtangaben

@@ -77,11 +77,19 @@ export default function ContentKalender({
         {payload.selectedCompanyName ? (
           <p className="mt-1 text-sm text-white/70">{payload.selectedCompanyName}</p>
         ) : null}
-        <p className="mt-2 text-xs text-white/55">Synchronisiert über Metricool</p>
-        <p className="text-[11px] text-white/40">Abrufe werden 10 Minuten zwischengespeichert.</p>
+        {payload.demo ? (
+          <p className="mt-2 rounded-2xl bg-amber-300/15 px-3 py-2 text-xs leading-relaxed text-amber-50">
+            Demo-Daten der AWG Demo GmbH. Diese Beiträge sind Beispiele und werden nicht von Metricool geladen.
+          </p>
+        ) : (
+          <>
+            <p className="mt-2 text-xs text-white/55">Synchronisiert über Metricool</p>
+            <p className="text-[11px] text-white/40">Abrufe werden 10 Minuten zwischengespeichert.</p>
+          </>
+        )}
       </header>
 
-      {payload.isStaff || payload.companies.length > 1 ? (
+      {!payload.demo && (payload.isStaff || payload.companies.length > 1) ? (
         <label className="mb-4 block text-sm">
           <span className="mb-1 block text-white/60">Kundenfirma</span>
           <select
@@ -200,7 +208,7 @@ function CalendarBody({
   return (
     <div>
       {showToolbar ? (
-        <Toolbar month={payload.month} ansicht={ansicht} href={href} />
+        <Toolbar month={payload.month} ansicht={ansicht} href={href} demo={payload.demo} />
       ) : null}
 
       {payload.error ? (
@@ -254,10 +262,12 @@ function Toolbar({
   month,
   ansicht,
   href,
+  demo,
 }: {
   month: string
   ansicht: CalendarAnsicht
   href: (patch: { month?: string; ansicht?: CalendarAnsicht; refresh?: boolean }) => string
+  demo: boolean
 }) {
   const current = viennaMonthKey()
   return (
@@ -299,13 +309,15 @@ function Toolbar({
             Liste
           </AnsichtLink>
         </div>
-        <Link
-          href={href({ refresh: true })}
-          prefetch={false}
-          className="rounded-full bg-[var(--field)] px-3 py-2 text-sm font-medium transition active:scale-95"
-        >
-          Aktualisieren
-        </Link>
+        {demo ? null : (
+          <Link
+            href={href({ refresh: true })}
+            prefetch={false}
+            className="rounded-full bg-[var(--field)] px-3 py-2 text-sm font-medium transition active:scale-95"
+          >
+            Aktualisieren
+          </Link>
+        )}
       </div>
     </div>
   )

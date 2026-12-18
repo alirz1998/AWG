@@ -94,6 +94,11 @@ export function getClientNavItems(projectId: string, serviceType: string, compan
       description: 'Zugangsdaten, Dokumente, Links und Antworten des Projekts ansehen',
     },
     {
+      label: 'Projektdetail ansehen',
+      href: `/projekt/${projectId}`,
+      description: 'Status, Meilensteine, Dokumente und Termine des Projekts ansehen',
+    },
+    {
       label: 'Zugangsdaten ansehen',
       href: `/projekt/zugangsdaten?project=${projectId}`,
       description: 'Zugangsdaten für dieses Projekt ansehen',

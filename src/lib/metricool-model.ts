@@ -472,7 +472,7 @@ function networkRank(network: string): number {
   return index === -1 ? NETWORK_ORDER.length : index
 }
 
-function wallTimeToUtcIso(local: string, timeZone: string): string | null {
+export function wallTimeToUtcIso(local: string, timeZone: string): string | null {
   const trimmed = local.trim()
   if (!trimmed) return null
   if (/[zZ]$/.test(trimmed) || /[+-]\d{2}:?\d{2}$/.test(trimmed)) {

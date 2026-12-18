@@ -1,5 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
+import { DEMO_COMPANY_NAME, getDemoCalendarPosts } from '@/lib/demo-customer'
 import { getMetricoolScheduledPosts } from '@/lib/metricool'
+import { getActiveViewAs } from '@/lib/view-as-server'
 import { isValidMonth, monthBounds, postFallsInMonth, viennaMonthKey } from '@/lib/metricool-model'
 import {
   emptyCalendarPayload,
@@ -68,6 +70,20 @@ export async function loadContentCalendar(input: {
 
   const isStaff = await userIsStaff(supabase)
   const payload = emptyCalendarPayload(input.month, isStaff)
+  const viewAs = isStaff ? await getActiveViewAs(supabase) : null
+  const requested = input.companyId && UUID.test(input.companyId) ? input.companyId : null
+
+  if (viewAs?.mode === 'demo' && !requested) {
+    payload.demo = true
+    payload.configured = true
+    payload.linked = true
+    payload.selectedCompanyId = viewAs.companyId
+    payload.selectedCompanyName = viewAs.companyName || DEMO_COMPANY_NAME
+    payload.posts = getDemoCalendarPosts(input.month)
+    payload.fromCache = true
+    return { unauthorized: false, payload }
+  }
+
   const loaded = await loadCompanies(supabase, isStaff)
   if (loaded.missingColumn) {
     payload.schemaReady = false
@@ -84,11 +100,11 @@ export async function loadContentCalendar(input: {
     linked: Boolean(cleanBlogId(company.metricool_blog_id)),
   }))
 
-  const requested = input.companyId && UUID.test(input.companyId) ? input.companyId : null
+  const preferred = requested ?? (viewAs?.mode === 'company' ? viewAs.companyId : null)
   let selected: CompanyRow | null = null
   if (isStaff) {
-    if (requested) {
-      selected = loaded.companies.find((company) => company.id === requested) ?? null
+    if (preferred) {
+      selected = loaded.companies.find((company) => company.id === preferred) ?? null
       if (!selected) {
         payload.needsCompany = true
         payload.error = 'Diese Firma wurde nicht gefunden.'
