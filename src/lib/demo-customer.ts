@@ -1,4 +1,5 @@
 import { countAnsweredQuestions, type QuestionnaireAnswer } from '@/lib/questionnaire'
+import { wallTimeToUtcIso, type MetricoolPost, type MetricoolProvider } from '@/lib/metricool-model'
 import type {
   CalendarEntry,
   Credential,
@@ -257,6 +258,100 @@ export function getDemoSnapshot(projectId: string) {
     nextDeadline: overview.deadlines.find((item) => item.due_date >= today) ?? null,
     nextEntry: overview.calendarEntries.find((item) => item.scheduled_at >= now) ?? null,
   }
+}
+
+export function getDemoCalendarPosts(month: string): MetricoolPost[] {
+  const [year, monthNumber] = month.split('-').map(Number)
+  const daysInMonth = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
+  const drafts: Array<{
+    day: number
+    time: string
+    id: string
+    text: string
+    providers: MetricoolProvider[]
+    status: MetricoolPost['status']
+    draft: boolean
+  }> = [
+    {
+      day: 3,
+      time: '09:30',
+      id: 'demo-ig-reel',
+      text: 'Neue Eichenküche in Graz: vom ersten Aufmaß bis zur montierten Arbeitsplatte. In 40 Sekunden durch die Werkstatt.',
+      providers: [{ network: 'instagram', postType: 'Reel' }],
+      status: 'Geplant',
+      draft: false,
+    },
+    {
+      day: 7,
+      time: '18:00',
+      id: 'demo-ig-story',
+      text: 'Heute in der Werkstatt: die Griffe für die Küche sind aus dem Messingbad.',
+      providers: [{ network: 'instagram', postType: 'Story' }],
+      status: 'Entwurf',
+      draft: true,
+    },
+    {
+      day: 11,
+      time: '11:00',
+      id: 'demo-fb-post',
+      text: 'Offene Werkstatt am Samstag von 10 bis 13 Uhr. Schaut euch die neue Front an und bringt eure Fragen zur Küche mit.',
+      providers: [{ network: 'facebook', postType: 'Beitrag' }],
+      status: 'Geplant',
+      draft: false,
+    },
+    {
+      day: 16,
+      time: '08:15',
+      id: 'demo-li-post',
+      text: 'Drei Fragen, die wir vor jedem Küchenauftrag klären: wer entscheidet, welches Budget wirklich frei ist, und wann der Umbau starten darf.',
+      providers: [{ network: 'linkedin', postType: 'Beitrag' }],
+      status: 'Zur Freigabe',
+      draft: false,
+    },
+    {
+      day: 21,
+      time: '16:45',
+      id: 'demo-fb-ig',
+      text: 'Vorher/Nachher: die Altbau-Küche in der Mariahilfer Straße. Drei Wochen, eine Ansprechperson, keine Überraschung in der Schlussrechnung.',
+      providers: [
+        { network: 'facebook', postType: 'Beitrag' },
+        { network: 'instagram', postType: 'Beitrag' },
+      ],
+      status: 'Geplant',
+      draft: false,
+    },
+    {
+      day: 26,
+      time: '10:00',
+      id: 'demo-li-empfehlung',
+      text: 'Empfehlungen bringen uns die besten Aufträge. So sagen wir nach der Montage danke, ohne aufdringlich zu werden.',
+      providers: [{ network: 'linkedin', postType: 'Beitrag' }],
+      status: 'Geplant',
+      draft: false,
+    },
+  ]
+
+  return drafts.flatMap((item) => {
+    const day = Math.min(item.day, daysInMonth)
+    const local = `${month}-${String(day).padStart(2, '0')}T${item.time}:00`
+    const dateTime = wallTimeToUtcIso(local, 'Europe/Vienna')
+    if (!dateTime) return []
+    return [
+      {
+        id: item.id,
+        uuid: item.id,
+        dateTime,
+        timezone: 'Europe/Vienna',
+        text: item.text,
+        providers: item.providers,
+        networks: [...new Set(item.providers.map((provider) => provider.network))],
+        media: [],
+        draft: item.draft,
+        status: item.status,
+        tags: ['Demo'],
+      },
+    ]
+  })
 }
 
 export const DEMO_PROFILE = {

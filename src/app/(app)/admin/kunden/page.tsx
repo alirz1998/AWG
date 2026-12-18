@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import ViewAsStartForm from '@/components/ViewAsStartForm'
+import { isMissingMetricoolColumn } from '@/lib/content-kalender'
 import { userIsAwgStaff } from '@/lib/view-as-server'
 
 export default async function AdminKundenPage() {
@@ -14,10 +15,18 @@ export default async function AdminKundenPage() {
 
   const isStaff = await userIsAwgStaff(supabase, user.id)
 
-  const { data: companies } = await supabase
+  const withMetricool = await supabase
     .from('companies')
-    .select('id, name, branche, kundennummer')
+    .select('id, name, branche, kundennummer, metricool_blog_id')
     .order('created_at', { ascending: false })
+
+  const metricoolReady = !withMetricool.error || !isMissingMetricoolColumn(withMetricool.error)
+  const { data: companies } = metricoolReady
+    ? withMetricool
+    : await supabase
+        .from('companies')
+        .select('id, name, branche, kundennummer')
+        .order('created_at', { ascending: false })
 
   return (
     <div className="mx-auto max-w-2xl p-8">
@@ -55,6 +64,13 @@ export default async function AdminKundenPage() {
                 <p className="text-white/50">
                   {c.kundennummer ? `Kundennummer: ${c.kundennummer}` : 'Keine Kundennummer vergeben'}
                 </p>
+                {metricoolReady ? (
+                  <p className="text-white/50">
+                    {'metricool_blog_id' in c && c.metricool_blog_id
+                      ? 'Metricool verknüpft'
+                      : 'Metricool nicht verknüpft'}
+                  </p>
+                ) : null}
               </Link>
               {isStaff && (
                 <div className="mt-3">

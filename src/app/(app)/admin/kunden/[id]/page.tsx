@@ -4,7 +4,9 @@ import Link from 'next/link'
 import { SERVICE_LABELS, PROJECT_STATUS_LABELS } from '@/lib/labels'
 import KundennummerEditor from '@/components/KundennummerEditor'
 import DeleteCompanyButton from '@/components/DeleteCompanyButton'
+import MetricoolBrandEditor from '@/components/MetricoolBrandEditor'
 import ViewAsStartForm from '@/components/ViewAsStartForm'
+import { isMissingMetricoolColumn } from '@/lib/content-kalender'
 import { userIsAwgStaff } from '@/lib/view-as-server'
 
 export default async function AdminKundeDetailPage({
@@ -20,16 +22,25 @@ export default async function AdminKundeDetailPage({
     redirect('/login')
   }
 
-  const { data: company } = await supabase
+  const withMetricool = await supabase
     .from('companies')
-    .select('id, name, branche, kundennummer')
+    .select('id, name, branche, kundennummer, metricool_blog_id')
     .eq('id', id)
     .single()
+
+  const metricoolReady = !withMetricool.error || !isMissingMetricoolColumn(withMetricool.error)
+  const { data: company } = metricoolReady
+    ? withMetricool
+    : await supabase.from('companies').select('id, name, branche, kundennummer').eq('id', id).single()
 
   if (!company) {
     notFound()
   }
 
+  const metricoolBlogId =
+    metricoolReady && 'metricool_blog_id' in company && typeof company.metricool_blog_id === 'string'
+      ? company.metricool_blog_id
+      : null
   const isStaff = await userIsAwgStaff(supabase, user.id)
 
   const { data: projects } = await supabase
@@ -51,6 +62,11 @@ export default async function AdminKundeDetailPage({
       <div className="mb-4">
         <KundennummerEditor companyId={company.id} initialValue={company.kundennummer} />
       </div>
+      <MetricoolBrandEditor
+        companyId={company.id}
+        initialBlogId={metricoolBlogId}
+        schemaReady={metricoolReady && !withMetricool.error}
+      />
       {isStaff && (
         <div className="mb-6">
           <ViewAsStartForm target="company" companyId={company.id} />

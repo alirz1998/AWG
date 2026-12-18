@@ -43,7 +43,7 @@ export default async function DashboardPage({
     ? { data: null }
     : await supabase
         .from('user_project_roles')
-        .select('role, project_id, projects(id, service_type, status, companies(name, kundennummer))')
+        .select('role, project_id, projects(id, service_type, status, companies(id, name, kundennummer))')
 
   // AWG-Staff hat keine eigenen Kundenprojekte -> eigene Ansicht.
   // Im Vorschaumodus sieht dieselbe Person stattdessen die Kunden-Oberfläche.
@@ -147,7 +147,7 @@ export default async function DashboardPage({
           id: project.id,
           service_type: project.service_type,
           status: project.status,
-          companies: { name: project.companyName, kundennummer: project.kundennummer },
+          companies: { id: viewAs.companyId, name: project.companyName, kundennummer: project.kundennummer },
         },
       }))
     : (roles ?? []).filter((r) => r.project_id)
@@ -172,7 +172,7 @@ export default async function DashboardPage({
     id: string
     service_type: string
     status: string
-    companies: { name: string; kundennummer: string | null }
+    companies: { id: string; name: string; kundennummer: string | null }
   }
 
   const showsDeadlines = hasDeadlines(project.service_type)
@@ -230,7 +230,7 @@ export default async function DashboardPage({
   return (
     <div className="mx-auto flex min-h-[80vh] max-w-2xl flex-col p-8">
       <div className="mb-8">
-        <NavMenu items={getClientNavItems(project.id, project.service_type)} />
+        <NavMenu items={getClientNavItems(project.id, project.service_type, project.companies.id)} />
       </div>
 
       <p className="text-center text-sm text-white/70">{project.companies.name}</p>
