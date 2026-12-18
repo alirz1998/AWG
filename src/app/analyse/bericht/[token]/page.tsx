@@ -50,7 +50,14 @@ export default async function AnalyseBerichtPage({
   }
 
   const notice = hinweis === 'mail' || hinweis === 'mailfehler' ? hinweis : null
-  return <MarketingReport companyName={report.companyName} analysis={report.analysis} notice={notice} />
+  return (
+    <MarketingReport
+      companyName={report.companyName}
+      analysis={report.analysis}
+      notice={notice}
+      websiteCheck={report.websiteCheck}
+    />
+  )
 }
 
 function Message({ title, text }: { title: string; text: string }) {

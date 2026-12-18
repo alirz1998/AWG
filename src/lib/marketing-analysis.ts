@@ -1,507 +1,320 @@
-// Regelbasierte Marketinganalyse für den öffentlichen Funnel /analyse.
-// Reine Funktionen, kein Netzwerk: dieselben Antworten ergeben immer denselben Bericht.
+// Regelbasierte Marketinganalyse für /analyse.
+// 10 Fragen, 5 Säulen, 0–3 Punkte je Frage, 0–6 je Säule, 0–30 gesamt.
+// Dieselben Antworten ergeben immer denselben Bericht.
 
-export const PILLAR_IDS = ['website', 'social', 'ads', 'audience', 'funnel', 'tracking'] as const
+export const PILLAR_IDS = ['positionierung', 'vertrauen', 'conversion', 'sichtbarkeit', 'messbarkeit'] as const
 
 export type PillarId = (typeof PILLAR_IDS)[number]
 
-export const QUESTION_IDS = [...PILLAR_IDS, 'bottleneck'] as const
+export const QUESTION_IDS = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'f10'] as const
 
 export type QuestionId = (typeof QUESTION_IDS)[number]
 
-export type BottleneckId = PillarId | 'capacity'
+export const PILLAR_MAX = 6
+export const SCORE_MAX = 30
 
-export type AnswerMap = Record<PillarId, string> & { bottleneck: BottleneckId }
-
-export type QuickWin = {
-  title: string
-  text: string
-}
-
-export type Insight = {
-  title: string
-  text: string
-}
+export type AnswerMap = Record<QuestionId, '0' | '1' | '2' | '3'>
 
 export type PillarResult = {
   id: PillarId
   label: string
   score: number
-  answer: string
+  max: number
+}
+
+export type BlindSpot = {
+  id: PillarId
+  label: string
+  score: number
+  diagnosis: string
+  quickWins: [string, string, string]
+  reflections: [string, string]
+  transition: string
 }
 
 export type MarketingAnalysis = {
   score: number
+  maxScore: number
+  percent: number
   categoryLabel: string
   categorySummary: string
   pillars: PillarResult[]
-  strengths: Insight[]
-  bottlenecks: Insight[]
-  statedBottleneck: string
-  quickWins: QuickWin[]
-}
-
-type ScoredOption = {
-  id: string
-  label: string
-  score: number
-  gap: string
-  strength?: string
-  quickWin: QuickWin
-}
-
-type BottleneckOption = {
-  id: BottleneckId
-  label: string
+  blindSpot: BlindSpot
 }
 
 export type PublicQuestion = {
   id: QuestionId
+  pillar: PillarId
   prompt: string
-  options: { id: string; label: string }[]
+  options: { id: '0' | '1' | '2' | '3'; label: string }[]
 }
 
-const CAPACITY_WIN: QuickWin = {
-  title: 'Eine Person, 30 Minuten, jeden Montag',
-  text: 'Benennt eine zuständige Person und einen festen Termin von 30 Minuten. In dem Termin nur drei Punkte: Was ist diese Woche veröffentlicht oder nachgefasst, welche Anfragen sind offen, was bleibt liegen. Kein neues Tool. Vier Wochen durchhalten, bevor ihr irgendetwas anderes aufbaut.',
+const PILLAR_LABELS: Record<PillarId, string> = {
+  positionierung: 'Positionierung & Klarheit',
+  vertrauen: 'Vertrauen & Beweise',
+  conversion: 'Anfragen-System & Conversion',
+  sichtbarkeit: 'Sichtbarkeit & Content-System',
+  messbarkeit: 'Messbarkeit & Planbarkeit',
 }
 
-const WEBSITE: ScoredOption[] = [
-  {
-    id: 'none',
-    label: 'Wir haben keine eigene Website.',
-    score: 15,
-    gap: 'Ohne eigene Seite fehlt der Ort, an dem Interessenten in Ruhe prüfen, ob ihr der richtige Partner seid. Anfragen hängen dann fast nur an Empfehlung und Zufall.',
-    quickWin: {
-      title: 'Eine Seite, die Anfragen annimmt',
-      text: 'In 30 Tagen reicht eine einzelne Seite: für wen ihr arbeitet, welches Problem ihr löst, ein konkreter Beweis (Projekt, Zahl oder Stimme) und ein Formular mit höchstens vier Feldern. Die Telefonnummer als klickbarer Link. Kein Menü mit zehn Punkten, bevor diese Seite steht.',
-    },
+const PLAYBOOKS: Record<PillarId, Omit<BlindSpot, 'id' | 'label' | 'score'>> = {
+  positionierung: {
+    diagnosis:
+      'Ihr seid für Außenstehende austauschbar. Solange Interessenten in den ersten Sekunden nicht verstehen, für wen ihr arbeitet und was euch vom billigeren Anbieter unterscheidet, vergleichen sie euch über den Preis – oder klicken weiter. Gutes Handwerk hilft nichts, wenn es außen nach Standard klingt.',
+    quickWins: [
+      'Streicht Floskeln wie „Qualität, Service, individuell“ aus Bio und Startseite und ersetzt sie durch einen Satz nach dem Muster: „Wir helfen [konkrete Zielgruppe] in [Region] bei [konkretes Ergebnis].“',
+      'Schreibt die 3 häufigsten Gründe auf, warum bestehende Kunden euch weiterempfehlen – und macht genau diese 3 Punkte zur Hauptbotschaft eures Profils.',
+      'Legt ein klares Fokus-Angebot fest, das ihr die nächsten 90 Tage nach außen in den Vordergrund stellt, statt alles gleichzeitig zu bewerben.',
+    ],
+    reflections: [
+      'Welcher Satz über euer Unternehmen könnte eins zu eins genauso bei euren drei größten Konkurrenten stehen?',
+      'Wenn ihr ab morgen nur noch eine einzige Leistung bewerben dürftet – welche bringt euch die besten Kunden und die beste Marge?',
+    ],
+    transition:
+      'Wenn ihr wollt, schärfen wir eure Positionierung in einem kurzen, ehrlichen 20-Minuten-Check – so, dass sie nicht nur auf Papier gut klingt, sondern auf Social Media und eurer Website sofort zieht.',
   },
-  {
-    id: 'brochure',
-    label: 'Die Website ist online, eher wie eine Visitenkarte.',
-    score: 40,
-    gap: 'Eine Visitenkarte informiert, sie holt aber selten eine Anfrage. Wer nicht in den ersten Sekunden sieht, ob ihr zuständig seid, geht zurück zur Suche.',
-    quickWin: {
-      title: 'Die Startseite auf eine Handlung zuspitzen',
-      text: 'Nehmt die bestehende Startseite und streicht, was nicht zur Anfrage führt. Oben stehen Zielkunde, Angebot und der nächste Schritt. Ein Beweis direkt darunter. Formular oder Telefonnummer sind auf dem Handy ohne langes Scrollen erreichbar. Vier Wochen nur diese Seite, nicht der ganze Auftritt.',
-    },
+  sichtbarkeit: {
+    diagnosis:
+      'Ihr seid ein gut gehütetes Geheimnis. Eure besten potenziellen Kunden wissen schlicht nicht, dass es euch gibt – und buchen stattdessen schlechtere Anbieter, die einfach regelmäßig in ihrem Feed auftauchen. Ohne sichtbares Gesicht und festen Rhythmus bleibt Wachstum reiner Zufall.',
+    quickWins: [
+      'Dreht diese Woche 3 kurze, ungeschönte Videos (30–45 Sek.) direkt aus eurem Arbeitsalltag: ein echtes Problem, wie ihr es löst, was das Ergebnis ist.',
+      'Blockt einen festen 2-Stunden-Termin pro Monat im Kalender nur für Content-Aufnahmen – statt „wenn mal Zeit ist“.',
+      'Zeigt echte Menschen aus dem Team vor der Kamera statt Logos und Stockbildern; Menschen kaufen von Menschen, nicht von Grafiken.',
+    ],
+    reflections: [
+      'Wie viele Menschen aus eurer Zielgruppe haben euch in den letzten 7 Tagen gesehen, die euch vorher noch nicht kannten?',
+      'Was hält euch wirklich davon ab, eure tägliche Arbeit ungeschönt zu zeigen – Zeitmangel oder der Anspruch, dass es perfekt sein muss?',
+    ],
+    transition:
+      'Wenn ihr keinen Bock auf leere Social-Media-Spielereien habt, sondern ein simples Content- und Reel-System wollt, das zu eurem Alltag passt, schauen wir uns im kurzen Erstgespräch an, welche 3 Formate bei euch sofort funktionieren.',
   },
-  {
-    id: 'leads',
-    label: 'Solide Seite mit Kontaktweg, aber unregelmäßig Anfragen.',
-    score: 70,
-    strength: 'Ihr habt eine Website, über die Menschen euch erreichen können. Das ist mehr, als viele Betriebe im Alltag wirklich nutzen.',
-    gap: 'Der Kontaktweg steht. Unregelmäßige Anfragen heißen meist: das Angebot ist nicht spitz genug, oder ihr seht nicht, welche Seite überhaupt besucht wird.',
-    quickWin: {
-      title: 'Eine Leistung, eine Zielgruppe, vier Wochen',
-      text: 'Wählt die Leistung, die ihr am liebsten verkauft, und die Seite dazu. Schärft die Überschrift auf genau diese Zielgruppe. Messt vier Wochen nur zwei Zahlen: Aufrufe dieser Seite und Anfragen, die sich darauf beziehen. Alles andere bleibt, wie es ist.',
-    },
+  vertrauen: {
+    diagnosis:
+      'Interessenten glauben Behauptungen nicht mehr – sie wollen Beweise sehen, bevor sie anfragen. Wenn euer Auftritt veraltet wirkt oder keine echten Ergebnisse zeigt, verliert ihr gerade die kaufkräftigsten Kunden still und leise, noch bevor ihr überhaupt wisst, dass sie gesucht haben.',
+    quickWins: [
+      'Ruft 5 zufriedene Kunden aus den letzten 6 Monaten an und bittet um eine konkrete Google-Bewertung (inkl. was das Problem war und was sich verbessert hat) – nicht nur „Top Service“.',
+      'Dokumentiert ab sofort bei jedem Projekt 1 Vorher-Foto/Clip, 1 Moment aus der Umsetzung und 1 finales Ergebnis.',
+      'Pinnt eure 3 stärksten Beweise (Projekt, Kundenstimme, Einblick hinter die Kulissen) ganz oben in eurem Instagram-Profil an.',
+    ],
+    reflections: [
+      'Würdet ihr selbst bei einem fremden Betrieb buchen, der online genau so aussieht wie ihr heute?',
+      'Welches eurer letzten 10 Kundenprojekte wäre der stärkste Beweis für euer Können – und warum sieht es niemand?',
+    ],
+    transition:
+      'Im kurzen AWG-Check gehen wir euren Auftritt einmal knallhart aus Sicht eines skeptischen Neukunden durch und zeigen euch, welche Beweise euch sofort das meiste Vertrauen bringen.',
   },
-  {
-    id: 'strong',
-    label: 'Klare Seite, die regelmäßig qualifizierte Anfragen bringt.',
-    score: 92,
-    strength: 'Eure Website ist ein verlässlicher Anfragekanal und nicht nur eine digitale Visitenkarte.',
-    gap: 'Hier liegt ihr vorn. Die Aufgabe ist, den Kanal zu halten, nicht ihn neu aufzusetzen.',
-    quickWin: {
-      title: 'Die Seite halten, die schon liefert',
-      text: 'Ändert nicht, was Anfragen bringt. Haltet fest, welche Seite und welches Angebot die Gespräche auslösen. Einmal im Monat prüfen: Welche Frage kommt am Telefon, die die Seite noch nicht beantwortet? Nur diesen Satz ergänzen, nichts sonst umbauen.',
-    },
+  conversion: {
+    diagnosis:
+      'Selbst wenn Leute euch finden, tropfen sie auf dem letzten Meter wieder ab. Ein allgemeines „Schreiben Sie uns“-Formular, fehlende klare Einstiegsangebote und zähes Nachfassen kosten euch bares Geld – ihr zahlt mit Aufmerksamkeit, aber kassiert die Anfrage nicht ein.',
+    quickWins: [
+      'Baut einen klaren, reibungsarmen nächsten Schritt ein (z. B. kurzes Rückruf-Formular mit 3 Feldern oder direkte DM-Aufforderung mit klarem Stichwort) – sichtbar ganz oben.',
+      'Führt eine feste Reaktions-Regel ein: Jede eingehende Anfrage bekommt innerhalb von maximal 4 Werkstunden eine persönliche Antwort.',
+      'Setzt für jedes offene Angebot eine feste Nachfass-Erinnerung nach 3 Tagen und nach 10 Tagen – ohne aufdringlich zu sein, einfach verbindlich.',
+    ],
+    reflections: [
+      'Wie viele Klicks und wie viel Mut braucht ein Interessent heute, um mit euch ins Gespräch zu kommen?',
+      'Wie viele Anfragen aus den letzten 6 Monaten sind im Sande verlaufen, weil niemand nachgehakt hat?',
+    ],
+    transition:
+      'Wenn ihr aus bestehender Aufmerksamkeit endlich mehr konkrete Anfragen machen wollt, schauen wir im 20-Minuten-Check gemeinsam auf eure größten Abbruchstellen – ohne Verkaufsdruck.',
   },
-]
+  messbarkeit: {
+    diagnosis:
+      'Ihr fahrt auf Sicht und nennt das Strategie. Solange ihr nicht wisst, woher gute Kunden wirklich kommen und was ein neuer Auftrag kostet, könnt ihr nichts gezielt skalieren – und reagiert erst, wenn die Auftragslage schon dünn wird.',
+    quickWins: [
+      'Legt eine einfache Tabelle (oder CRM-Liste) an und tragt ab sofort bei jeder Anfrage 3 Dinge ein: Datum, genaue Quelle (Instagram, Google, Empfehlung …), Status/Auftragswert.',
+      'Fragt ab morgen jeden neuen Interessenten im ersten Gespräch genau eine Frage: „Wo sind Sie das erste Mal auf uns aufmerksam geworden – und was hat den Ausschlag gegeben?“',
+      'Streicht eine laufende Marketing-Maßnahme, von der ihr seit 6 Monaten keinen einzigen nachweisbaren Kontakt habt, und steckt Zeit oder Budget in den Kanal, der wirklich liefert.',
+    ],
+    reflections: [
+      'Wenn ihr morgen 1.000 € zusätzlich ins Marketing stecken müsstet – wüsstet ihr anhand echter Daten, wohin damit?',
+      'Wie viele Wochen könntet ihr ohne eine einzige neue Empfehlung ruhig schlafen?',
+    ],
+    transition:
+      'Wenn ihr raus aus dem Bauchgefühl wollt, legen wir im kurzen AWG-Gespräch gemeinsam fest, welche 2–3 Kennzahlen für euren Betrieb wirklich zählen und wie ihr sie ohne Aufwand sichtbar macht.',
+  },
+}
 
-const SOCIAL: ScoredOption[] = [
-  {
-    id: 'silent',
-    label: 'Kaum oder gar nicht aktiv.',
-    score: 12,
-    gap: 'Wer online nicht vorkommt, wird bei der kurzen Recherche vor dem Anruf leicht übersehen — auch wenn die Arbeit selbst gut ist.',
-    quickWin: {
-      title: 'Acht Beiträge, ein Thema, zwei Slots pro Woche',
-      text: 'Nicht „mehr posten“, sondern ein Thema, das eure Kunden diese Woche wirklich beschäftigt. Skizziert acht Beiträge für vier Wochen, zwei feste Veröffentlichungstage. Jeder Beitrag endet mit einer konkreten Frage oder einem Angebot, nicht mit „Folgt uns“.',
-    },
-  },
-  {
-    id: 'sporadic',
-    label: 'Ab und zu ein Beitrag, ohne festen Rhythmus.',
-    score: 38,
-    gap: 'Gelegentliche Beiträge bauen kein Wiedererkennen auf. Wer euch drei Wochen nicht sieht, erinnert sich nicht, wenn der Bedarf da ist.',
-    quickWin: {
-      title: 'Vier Wochen lang denselben Slot halten',
-      text: 'Legt zwei Wochentage fest und veröffentlicht dort, auch wenn der Beitrag schlicht ist: ein Ergebnis, eine Kundenfrage, ein Blick hinter die Arbeit. Am Sonntag die beiden nächsten Beiträge in Stichpunkten, nicht als Perfektionsprojekt. Nach vier Wochen zählt nur, ob der Rhythmus gehalten hat.',
-    },
-  },
-  {
-    id: 'regular',
-    label: 'Mehrere Beiträge im Monat, aber ohne klare Linie.',
-    score: 68,
-    strength: 'Ihr seid sichtbar und bleibt am Thema dran. Der Rhythmus ist da, die Linie noch nicht.',
-    gap: 'Regelmäßigkeit ohne Linie wirkt beschäftigt, aber nicht wiedererkennbar. Follower sehen Aktivität, nicht wofür ihr steht.',
-    quickWin: {
-      title: 'Eine Linie, die man nach drei Beiträgen erkennt',
-      text: 'Schreibt einen Satz: Für wen ist der Kanal, und welche Frage beantwortet ihr immer wieder. Die nächsten acht Beiträge dürfen nur zu diesem Satz passen. Formate auf zwei begrenzen, zum Beispiel Ergebnis und Einwand. Alles andere pausiert für 30 Tage.',
-    },
-  },
-  {
-    id: 'system',
-    label: 'Fester Rhythmus mit wiedererkennbarer Linie.',
-    score: 90,
-    strength: 'Social Media läuft bei euch als System, nicht als gute Vorsätze. Das ist selten und tragfähig.',
-    gap: 'Der Kanal steht. Der feinere Hebel ist, ob die Beiträge auch Gespräche auslösen.',
-    quickWin: {
-      title: 'Vom Beitrag zum Gespräch zählen',
-      text: 'Lasst den Redaktionsplan in Ruhe. Hängt vier Wochen lang an jeden Beitrag eine eindeutige Reaktion: Antwort, Anfrage oder Gespräch. Notiert die Zahl montags. Beiträge, die nichts auslösen, fliegen im nächsten Monat aus dem Plan, auch wenn sie schön aussehen.',
-    },
-  },
-]
-
-const ADS: ScoredOption[] = [
-  {
-    id: 'none',
-    label: 'Keine bezahlte Reichweite. Wir setzen auf organisch und Empfehlung.',
-    score: 42,
-    gap: 'Organisch und Empfehlung sind eine gesunde Basis. Bezahlte Reichweite ist kein Pflichtfehler — sie ist ein Hebel, den ihr noch nicht nutzt, wenn die Anfragen planbar wachsen sollen.',
-    quickWin: {
-      title: 'Erst entscheiden, ob ein Test überhaupt dran ist',
-      text: '30 Tage lang kein Kampagnen-Bauprojekt. Schreibt auf: welches eine Angebot ihr bewerben würdet, wen genau, und was eine Anfrage euch wert ist. Wenn diese drei Sätze nicht stehen, ist Budget der falsche nächste Schritt. Wenn sie stehen, reicht danach ein kleiner Test mit Deckel.',
-    },
-  },
-  {
-    id: 'stalled',
-    label: 'Schon Geld ausgegeben, ohne klares Ergebnis.',
-    score: 36,
-    gap: 'Geld ohne saubere Zahl ist der teuerste Zustand: Ihr wisst nicht, ob Werbung nicht passt oder ob ihr sie nicht lesen konntet.',
-    quickWin: {
-      title: 'Eine Kampagne, ein Ziel, ein Deckel',
-      text: 'Alles pausieren, was läuft. 30 Tage nur ein Angebot, eine eng beschriebene Zielgruppe, ein kleines Tagesbudget und eine einzige Conversion: die Anfrage, nicht der Klick. Einmal pro Woche die Kosten pro Anfrage notieren. Ohne diese Zahl keine zweite Kampagne.',
-    },
-  },
-  {
-    id: 'running',
-    label: 'Kampagnen laufen, die Ergebnisse schwanken.',
-    score: 72,
-    strength: 'Ihr schaltet nicht nur, ihr seid im Markt. Schwankung ist normal, solange ihr sie einer Ursache zuordnet.',
-    gap: 'Laufende Kampagnen ohne festen Wochenblick werden teuer, bevor jemand merkt, welches Motiv oder welche Zielgruppe zieht.',
-    quickWin: {
-      title: 'Ein Wochenzettel für die eine Kennzahl',
-      text: 'Wählt eine Kennzahl, zum Beispiel Kosten pro qualifizierter Anfrage. Jeden Montag dieselbe Zeile: Ausgabe, Anfragen, Kosten pro Anfrage, was ihr diese Woche anpasst. Nur eine Änderung pro Woche. Nach vier Einträgen seht ihr, ob die Schwankung am Motiv, an der Zielgruppe oder am Angebot liegt.',
-    },
-  },
-  {
-    id: 'managed',
-    label: 'Kampagnen mit Ziel, Budget und nachvollziehbaren Kosten pro Anfrage.',
-    score: 93,
-    strength: 'Bezahlte Reichweite ist bei euch steuerbar. Ihr kennt die Kosten pro Anfrage und entscheidet daran.',
-    gap: 'Der Kanal ist geführt. Der nächste Gewinn liegt in der Qualität der Anfragen, nicht in mehr Budget.',
-    quickWin: {
-      title: 'Anfragequalität vor mehr Budget',
-      text: 'Erhöht 30 Tage lang kein Budget. Markiert jede Anfrage aus Ads als passend oder unpassend und notiert den Grund in einem Satz. Nur Zielgruppen oder Formulierungen ändern, die unpassende Anfragen erzeugen. Mehr Budget erst, wenn der Anteil passender Anfragen stabil ist.',
-    },
-  },
-]
-
-const AUDIENCE: ScoredOption[] = [
-  {
-    id: 'everyone',
-    label: 'Eigentlich alle, die unsere Leistung brauchen.',
-    score: 12,
-    gap: '„Alle“ ist keine Zielgruppe. Texte, Anzeigen und Gespräche werden dann beliebig, und die richtigen Leute erkennen sich nicht.',
-    quickWin: {
-      title: 'Eine Seite, die das Team wirklich benutzt',
-      text: 'Ein Dokument, eine Seite: wer in den letzten guten Aufträgen tatsächlich gekauft hat, welches Problem teuer war, welcher Satz sie abholt, welcher Einwand kommt. Die nächsten Website-Texte und Beiträge nur noch gegen dieses Blatt prüfen. Nicht fünf Personas, eine.',
-    },
-  },
-  {
-    id: 'rough',
-    label: 'Grobe Vorstellung, zum Beispiel Branche oder Region — nicht festgehalten.',
-    score: 45,
-    gap: 'Eine grobe Vorstellung im Kopf reicht nicht, sobald zwei Personen Texte schreiben oder Anfragen annehmen. Dann driftet die Ansprache auseinander.',
-    quickWin: {
-      title: 'Die grobe Vorstellung auf eine Seite bringen',
-      text: 'Schreibt die Zielgruppe so auf, dass eine neue Kollegin sie ohne Rückfrage nutzen kann: Branche oder Situation, Region, das teure Problem, ein Satz, den diese Menschen sagen. 30 Tage lang jeder neue Text nur, wenn er zu dieser Seite passt.',
-    },
-  },
-  {
-    id: 'defined',
-    label: 'Konkrete Zielgruppe, im Team bekannt.',
-    score: 74,
-    strength: 'Ihr wisst, wen ihr ansprechen wollt, und das Team trägt dasselbe Bild. Das macht Texte und Gespräche deutlich schärfer.',
-    gap: 'Bekannt im Team ist stark. Was fehlt, ist oft die schriftliche Form, damit neue Texte nicht wieder weicher werden.',
-    quickWin: {
-      title: 'Das gemeinsame Bild festhalten und daran prüfen',
-      text: 'Bringt die bekannte Zielgruppe auf eine Seite, inklusive des häufigsten Einwands und des Angebots dagegen. Legt die Seite neben die drei wichtigsten Texte (Website, Angebot, nächster Beitrag) und streicht Sätze, die auch für jeden anderen Betrieb gelten könnten.',
-    },
-  },
-  {
-    id: 'written',
-    label: 'Schriftlich: wer, welches Problem, welcher Einwand, welches Angebot.',
-    score: 95,
-    strength: 'Eure Zielgruppe ist festgehalten, nicht nur im Kopf. Dadurch bleiben Angebot und Ansprache stabil.',
-    gap: 'Die Schärfe ist da. Sie nutzt nur etwas, wenn neue Maßnahmen sie auch verwenden.',
-    quickWin: {
-      title: 'Die Zielgruppe gegen echte Gespräche halten',
-      text: 'Ändert das Blatt nicht aus dem Bauch. Sammelt 30 Tage lang Einwände aus echten Gesprächen. Einmal am Monatsende: Steht der Einwand schon auf der Seite, und beantwortet ihn die Website? Nur diese Lücke schließen.',
-    },
-  },
-]
-
-const FUNNEL: ScoredOption[] = [
-  {
-    id: 'chance',
-    label: 'Unterschiedlich. Meist Anruf, Mail oder Zufall.',
-    score: 15,
-    gap: 'Ohne festen Weg hängt jede Anfrage an der Person, die gerade rangeht. Gute Interessenten gehen unter, weil niemand denselben nächsten Schritt erwartet.',
-    quickWin: {
-      title: 'Jede Anfrage bekommt denselben nächsten Schritt',
-      text: 'Legt einen Weg fest, der in einen Satz passt: Anfrage kommt herein, eine benannte Person antwortet innerhalb eines Werktags, der nächste Schritt ist ein Gespräch mit Termin. Eine einfache Liste reicht: Datum, Name, Status. Vier Wochen keine Ausnahme „wir melden uns schon“.',
-    },
-  },
-  {
-    id: 'inbox',
-    label: 'Formular oder Mail, danach kümmert sich, wer gerade Zeit hat.',
-    score: 42,
-    gap: 'Das Formular sammelt Anfragen, die Zuständigkeit ist aber unklar. Genau dort versanden warme Kontakte.',
-    quickWin: {
-      title: 'Eine zuständige Person, eine Frist',
-      text: 'Benennt eine Person, die neue Anfragen besitzt, auch wenn sie später weitergibt. Frist: Reaktion innerhalb eines Werktags, mit einem konkreten Terminvorschlag statt „Danke, wir melden uns“. Freitags 15 Minuten: Was ist noch offen?',
-    },
-  },
-  {
-    id: 'owned',
-    label: 'Fester Ablauf von der Anfrage bis zum Gespräch.',
-    score: 73,
-    strength: 'Von der Anfrage bis zum Gespräch gibt es bei euch einen Weg, nicht nur gute Absichten.',
-    gap: 'Der Ablauf bis zum Gespräch steht. Offen bleibt oft, was mit Anfragen passiert, die nicht sofort zusagen.',
-    quickWin: {
-      title: 'Das Nachfassen in den Ablauf schreiben',
-      text: 'Ergänzt den bestehenden Weg um einen einzigen Nachfass: wenn nach dem ersten Gespräch keine Entscheidung da ist, ein festes Datum und ein Satz, wer sich meldet. 30 Tage lang jede solche Anfrage mit Datum in der Liste. Kein neues CRM, bevor diese eine Schleife sitzt.',
-    },
-  },
-  {
-    id: 'visible',
-    label: 'Ablauf mit Zuständigkeit, Nachfassen und Überblick über offene Anfragen.',
-    score: 95,
-    strength: 'Anfragen haben bei euch eine zuständige Person, einen nächsten Schritt und einen Überblick. Das ist der Kern eines funktionierenden Vertriebs.',
-    gap: 'Der Funnel ist sichtbar. Feinschliff heißt, die offenen Punkte wirklich im Termin zu schließen.',
-    quickWin: {
-      title: 'Den Überblick im Wochenrhythmus schließen',
-      text: 'Lasst das System, wie es ist. Ein fester Kurztermin pro Woche nur für offene Anfragen: wer wartet auf uns, wer wartet auf eine Entscheidung, was ist älter als 14 Tage. Alles, was älter ist, bekommt entweder einen Termin oder wird bewusst geschlossen.',
-    },
-  },
-]
-
-const TRACKING: ScoredOption[] = [
-  {
-    id: 'blind',
-    label: 'Wir sehen nicht, woher Anfragen kommen.',
-    score: 10,
-    gap: 'Ohne Herkunft entscheidet ihr über Zeit und Budget aus dem Gefühl. Kanäle, die nichts bringen, bleiben, und Kanäle, die tragen, werden nicht ausgebaut.',
-    quickWin: {
-      title: 'Drei Zahlen, vier Montage',
-      text: 'Keine neue Software. Eine Tabelle mit drei Spalten: Anfragen diese Woche, Herkunft (Website, Empfehlung, Ads, Social, sonstiges), Gespräche daraus. Eine Person trägt sie jeden Montag für die Vorwoche ein. Nach vier Wochen wisst ihr, welcher Kanal überhaupt ein Gespräch wert ist.',
-    },
-  },
-  {
-    id: 'gut',
-    label: 'Bauchgefühl, manchmal eine Rückfrage im Gespräch.',
-    score: 34,
-    gap: 'Bauchgefühl trifft oft die großen Linien und verpasst die leisen. Eine Rückfrage im Gespräch ist besser als nichts, aber sie ist nicht vergleichbar.',
-    quickWin: {
-      title: 'Die Rückfrage zur Pflichtzeile machen',
-      text: 'Jede neue Anfrage bekommt vor der Antwort eine Herkunft, notiert in derselben Liste. Die Frage im Gespräch bleibt zusätzlich: „Wie sind Sie auf uns gekommen?“ Montags die Verteilung ansehen, nicht interpretieren. Nach 30 Tagen die eine Quelle streichen oder stärken, die klar aus der Reihe fällt.',
-    },
-  },
-  {
-    id: 'partial',
-    label: 'Einzelne Kanäle sehen wir, zum Beispiel Google oder Meta.',
-    score: 66,
-    strength: 'Ihr seht zumindest einzelne Kanäle in Zahlen und entscheidet nicht mehr komplett im Nebel.',
-    gap: 'Einzelne Kanäle zu sehen reicht nicht, solange Empfehlung, Website und Social daneben unsichtbar bleiben. Dann wirkt der gemessene Kanal wichtiger, als er ist.',
-    quickWin: {
-      title: 'Die fehlenden Kanäle neben die bekannten Zahlen stellen',
-      text: 'Lasst das bestehende Tracking an. Ergänzt vier Wochen lang nur die Herkunft, die das Tool nicht sieht: Empfehlung, direkt, Social organisch. Eine Zeile pro Anfrage. Am Ende des Monats die Kanäle nebeneinander, inklusive der bisher unsichtbaren.',
-    },
-  },
-  {
-    id: 'weekly',
-    label: 'Wir wissen je Kanal, was Anfragen bringt, und schauen regelmäßig drauf.',
-    score: 94,
-    strength: 'Ihr könnt sagen, welcher Kanal Anfragen bringt, und ihr schaut regelmäßig hin. Damit lassen sich Budget und Zeit begründen.',
-    gap: 'Die Messung steht. Der Gewinn liegt jetzt darin, eine Entscheidung aus den Zahlen auch wirklich zu treffen.',
-    quickWin: {
-      title: 'Eine Entscheidung aus den letzten vier Wochen',
-      text: 'Keine neue Kennzahl. Nehmt die vorhandenen Zahlen und trefft eine Entscheidung für die nächsten 30 Tage: ein Kanal bekommt mehr Aufmerksamkeit, einer wird gekürzt. Schreibt den Satz auf und prüft am Ende des Monats nur, ob ihr euch daran gehalten habt.',
-    },
-  },
-]
-
-const BOTTLENECKS: BottleneckOption[] = [
-  { id: 'website', label: 'Die Website bringt zu wenig qualifizierte Anfragen.' },
-  { id: 'social', label: 'Wir sind online zu wenig sichtbar.' },
-  { id: 'ads', label: 'Bezahlte Werbung fehlt oder rechnet sich nicht.' },
-  { id: 'audience', label: 'Wir sprechen zu viele oder die falschen Leute an.' },
-  { id: 'funnel', label: 'Anfragen kommen, aber wir verlieren sie unterwegs.' },
-  { id: 'tracking', label: 'Wir entscheiden ohne klare Zahlen.' },
-  { id: 'capacity', label: 'Es fehlt weniger an Ideen als an Zeit und einer zuständigen Person.' },
-]
-
-const PILLARS: { id: PillarId; label: string; prompt: string; options: ScoredOption[] }[] = [
-  {
-    id: 'website',
-    label: 'Website & Conversion',
-    prompt: 'Wie arbeitet eure Website für euch?',
-    options: WEBSITE,
-  },
-  {
-    id: 'social',
-    label: 'Social Media & Content',
-    prompt: 'Wie regelmäßig seid ihr auf Social Media sichtbar?',
-    options: SOCIAL,
-  },
-  {
-    id: 'ads',
-    label: 'Performance Ads & Reichweite',
-    prompt: 'Wie geht ihr mit bezahlter Reichweite um?',
-    options: ADS,
-  },
-  {
-    id: 'audience',
-    label: 'Zielgruppen-Klarheit',
-    prompt: 'Wie klar ist eure Zielgruppe beschrieben?',
-    options: AUDIENCE,
-  },
-  {
-    id: 'funnel',
-    label: 'Lead-Generierung & Funnel',
-    prompt: 'Was passiert, wenn sich jemand für euch interessiert?',
-    options: FUNNEL,
-  },
-  {
-    id: 'tracking',
-    label: 'Messbarkeit & Tracking',
-    prompt: 'Könnt ihr sagen, woher eure Anfragen kommen?',
-    options: TRACKING,
-  },
-]
+function options(labels: [string, string, string, string]): PublicQuestion['options'] {
+  return [
+    { id: '0', label: labels[0] },
+    { id: '1', label: labels[1] },
+    { id: '2', label: labels[2] },
+    { id: '3', label: labels[3] },
+  ]
+}
 
 export const QUESTIONS: PublicQuestion[] = [
-  ...PILLARS.map((pillar) => ({
-    id: pillar.id,
-    prompt: pillar.prompt,
-    options: pillar.options.map((option) => ({ id: option.id, label: option.label })),
-  })),
   {
-    id: 'bottleneck',
-    prompt: 'Wo drückt der Schuh gerade am meisten?',
-    options: BOTTLENECKS.map((option) => ({ id: option.id, label: option.label })),
+    id: 'f1',
+    pillar: 'positionierung',
+    prompt:
+      'Wenn ein Fremder euer Instagram-Profil oder eure Website öffnet – versteht er in 5 Sekunden, wofür ihr steht und für wen ihr arbeitet?',
+    options: options([
+      'Nein – da stehen allgemeine Sätze wie „Qualität, Service, individuell“ oder es gibt gar keinen klaren Auftritt.',
+      'Nur grob – man erkennt die Branche, aber nicht, warum man ausgerechnet euch wählen sollte.',
+      'Größtenteils – Leistung und Region sind klar, aber austauschbar mit 5 anderen Anbietern.',
+      'Glasklar – Zielgruppe, konkretes Ergebnis und Unterschied zum Wettbewerb sitzen im ersten Blick.',
+    ]),
+  },
+  {
+    id: 'f2',
+    pillar: 'positionierung',
+    prompt: 'Warum buchen Kunden bei euch statt beim günstigeren Mitbewerber – und steht genau das sichtbar nach außen?',
+    options: options([
+      'Ehrlich gesagt: meistens über den Preis oder weil sie uns halt schon kennen.',
+      'Unsere Arbeit ist besser, aber außen sieht man das nirgends – wir erklären es erst im Gespräch.',
+      'Wir haben ein klares Alleinstellungsmerkmal, kommunizieren es aber nur vereinzelt.',
+      'Unser Unterschied ist klar benannt und zieht sich sichtbar durch Reels, Website und Angebote.',
+    ]),
+  },
+  {
+    id: 'f3',
+    pillar: 'sichtbarkeit',
+    prompt: 'Wie regelmäßig taucht ihr aktuell bei potenziellen Neukunden auf, die euch noch NICHT kennen?',
+    options: options([
+      'Praktisch gar nicht – wir leben fast nur von Stammkunden und Mundpropaganda.',
+      'Schubweise – mal ein paar Posts oder eine Anzeige, dann wochenlang Funkstille.',
+      'Regelmäßig, aber die Inhalte erreichen fast nur bestehende Follower, Freunde oder Kollegen.',
+      'Planbar jede Woche – über kurze Videos, lokale Reichweite oder laufende Kampagnen vor neuen Augen.',
+    ]),
+  },
+  {
+    id: 'f4',
+    pillar: 'sichtbarkeit',
+    prompt: 'Wer ist das Gesicht eurer Marke nach außen?',
+    options: options([
+      'Niemand – nur Logo, Stockfotos oder Produktbilder ohne echte Menschen.',
+      'Ab und zu ein Teamfoto, aber niemand spricht direkt in die Kamera oder zeigt echte Arbeit.',
+      'Einzelne Einblicke gibt es, aber ohne rotes Konzept oder Wiedererkennungswert.',
+      'Echte Menschen aus dem Betrieb zeigen regelmäßig Arbeit, Haltung und Alltag – man erkennt uns sofort.',
+    ]),
+  },
+  {
+    id: 'f5',
+    pillar: 'vertrauen',
+    prompt: 'Wie beweist ihr einem skeptischen Interessenten, dass ihr wirklich abliefert – bevor er zum Hörer greift?',
+    options: options([
+      'Gar nicht – er muss uns einfach glauben oder selbst nachfragen.',
+      'Ein paar Google-Bewertungen oder Logos, aber keine konkreten Einblicke in echte Projekte.',
+      'Einzelne Referenzen oder Vorher-Nachher-Bilder, aber veraltet oder schwer zu finden.',
+      'Aktuelle Kundenstimmen, echte Projekt-Einblicke und sichtbare Ergebnisse sind überall leicht zugänglich.',
+    ]),
+  },
+  {
+    id: 'f6',
+    pillar: 'vertrauen',
+    prompt: 'Wenn jemand heute euren Namen googelt oder euer Social-Media-Profil checkt – was ist sein erster Eindruck?',
+    options: options([
+      'Veraltet, leer oder peinlich – wir schicken Interessenten lieber gar nicht erst dorthin.',
+      'Okay, aber man sieht sofort, dass seit Monaten nichts mehr passiert ist.',
+      'Professionell und ordentlich, aber ziemlich glatt und ohne echte Persönlichkeit.',
+      'Aktiv, glaubwürdig und genau auf dem Niveau, auf dem wir auch im echten Leben arbeiten.',
+    ]),
+  },
+  {
+    id: 'f7',
+    pillar: 'conversion',
+    prompt: 'Was passiert, wenn jemand Interesse an euch hat, aber noch nicht bereit ist, direkt anzurufen?',
+    options: options([
+      'Nichts – er klickt weg und ist für immer verloren.',
+      'Er landet auf einem allgemeinen Kontaktformular („Schreiben Sie uns“), das kaum jemand ausfüllt.',
+      'Er kann uns folgen oder per DM schreiben, aber wir geben keinen klaren nächsten Schritt vor.',
+      'Es gibt einen klaren, niedrigschwelligen Einstieg (z. B. Kurzanfrage, Check, Rückruf-Option), der regelmäßig genutzt wird.',
+    ]),
+  },
+  {
+    id: 'f8',
+    pillar: 'conversion',
+    prompt: 'Wie schnell und strukturiert reagiert ihr auf eine neue Anfrage (Website, DM, E-Mail, Telefon)?',
+    options: options([
+      'Wenn Zeit ist – manchmal dauert es mehrere Tage oder Anfragen gehen im Alltag unter.',
+      'Meist innerhalb von 1–2 Tagen, aber ohne festen Ablauf und ohne Nachfassen.',
+      'Schnell am selben Tag, aber wer nicht sofort zusagt, wird selten systematisch nachverfolgt.',
+      'Jede Anfrage bekommt zügig eine klare Antwort, einen definierten nächsten Schritt und sauberes Follow-up.',
+    ]),
+  },
+  {
+    id: 'f9',
+    pillar: 'messbarkeit',
+    prompt: 'Wisst ihr genau, welcher Kanal euch in den letzten 90 Tagen welche Anfragen und Aufträge gebracht hat?',
+    options: options([
+      'Keine Ahnung – Hauptsache es kommt irgendwie genug rein.',
+      'Nur nach Bauchgefühl („Ich glaube, das meiste waren Empfehlungen“).',
+      'Teilweise – wir fragen im Gespräch manchmal nach, aber ohne saubere Übersicht.',
+      'Ja – wir tracken jede Anfrage nach Quelle und wissen, was sich rechnet und was nur Geld kostet.',
+    ]),
+  },
+  {
+    id: 'f10',
+    pillar: 'messbarkeit',
+    prompt: 'Wenn nächsten Monat 2 Stammkunden wegbrechen – habt ihr einen Hebel, um planbar neue Anfragen hochzufahren?',
+    options: options([
+      'Nein – dann hoffen wir auf Empfehlungen oder drehen hektisch am Preis.',
+      'Wir würden spontan irgendwas posten oder Anzeigen schalten, ohne zu wissen, ob es zieht.',
+      'Wir haben erste funktionierende Maßnahmen, aber noch keinen verlässlichen Rhythmus.',
+      'Ja – wir wissen genau, welche Inhalte, Angebote oder Kampagnen wir verstärken müssen.',
+    ]),
   },
 ]
 
-const PILLAR_BY_ID = new Map(PILLARS.map((pillar) => [pillar.id, pillar]))
+const QUESTION_BY_ID = new Map(QUESTIONS.map((question) => [question.id, question]))
 
 function categoryFor(score: number): { label: string; summary: string } {
-  if (score < 40) {
+  if (score <= 9) {
     return {
-      label: 'Frühe Basis mit viel Potenzial',
-      summary:
-        'Mehrere Grundlagen sind noch offen. Das ist keine Bewertung der Arbeit, sondern eine Reihenfolge: In den nächsten 30 Tagen einen Kanal und einen Anfrageweg verlässlich machen, nicht alles gleichzeitig.',
+      label: 'Blindflug',
+      summary: 'Kunden kommen eher trotz als wegen eures Marketings.',
     }
   }
-  if (score < 65) {
+  if (score <= 17) {
     return {
-      label: 'Solide Basis mit Luft nach oben',
-      summary:
-        'Die Basis steht. Was meist fehlt, ist nicht noch ein Kanal, sondern Schärfe: wen ihr ansprecht, was als Anfrage zählt und woran ihr in vier Wochen erkennt, ob es wirkt.',
+      label: 'Zufallsprinzip',
+      summary: 'Einzelne gute Ansätze, aber kein verlässliches System.',
     }
   }
-  if (score < 85) {
+  if (score <= 24) {
     return {
-      label: 'Guter Stand, gezielt nachschärfen',
-      summary:
-        'Vieles läuft schon. Der Hebel liegt in den ein, zwei Stellen, die hinter dem Rest zurückbleiben — dort gehen Anfragen verloren, die der übrige Auftritt schon erzeugt.',
+      label: 'Solides Fundament mit Bremsklotz',
+      summary: 'Ihr verschenkt Anfragen an einer klaren Engstelle.',
     }
   }
   return {
     label: 'Stark aufgestellt',
-    summary:
-      'Ihr seid überdurchschnittlich klar aufgestellt. Der nächste Schritt ist Feinschliff und Konstanz, nicht ein neuer Grundaufbau.',
+    summary: 'Jetzt geht es um gezielte Skalierung statt Baustellen flicken.',
   }
 }
 
 export function buildAnalysis(answers: AnswerMap): MarketingAnalysis {
-  const pillars: PillarResult[] = PILLARS.map((pillar) => {
-    const option = pillar.options.find((item) => item.id === answers[pillar.id])
-    if (!option) {
-      throw new Error(`Unbekannte Antwort für ${pillar.id}`)
-    }
-    return {
-      id: pillar.id,
-      label: pillar.label,
-      score: option.score,
-      answer: option.label,
-    }
+  const pillars: PillarResult[] = PILLAR_IDS.map((id) => {
+    const questions = QUESTIONS.filter((question) => question.pillar === id)
+    const score = questions.reduce((sum, question) => sum + Number(answers[question.id]), 0)
+    return { id, label: PILLAR_LABELS[id], score, max: PILLAR_MAX }
   })
 
-  const score = Math.round(pillars.reduce((sum, pillar) => sum + pillar.score, 0) / pillars.length)
+  const score = pillars.reduce((sum, pillar) => sum + pillar.score, 0)
   const category = categoryFor(score)
-  const stated = BOTTLENECKS.find((item) => item.id === answers.bottleneck)
-  if (!stated) {
-    throw new Error('Unbekannter Engpass')
-  }
-
-  const strengths = [...pillars]
-    .filter((pillar) => pillar.score >= 65)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 2)
-    .map((pillar) => {
-      const option = PILLAR_BY_ID.get(pillar.id)!.options.find((item) => item.score === pillar.score)!
-      return {
-        title: pillar.label,
-        text: option.strength ?? `${pillar.answer} Das trägt euch schon.`,
-      }
-    })
-
-  const weak = [...pillars]
-    .filter((pillar) => pillar.score < 75)
-    .sort((a, b) => a.score - b.score || PILLAR_IDS.indexOf(a.id) - PILLAR_IDS.indexOf(b.id))
-
-  const bottleneckSource = weak.length > 0 ? weak.slice(0, 2) : [...pillars].sort((a, b) => a.score - b.score).slice(0, 1)
-  const bottlenecks = bottleneckSource.map((pillar) => {
-    const option = PILLAR_BY_ID.get(pillar.id)!.options.find((item) => item.label === pillar.answer)!
-    return { title: pillar.label, text: option.gap }
-  })
-
-  const quickWinIds: (PillarId | 'capacity')[] = []
-  if (answers.bottleneck === 'capacity') {
-    quickWinIds.push('capacity')
-  } else {
-    quickWinIds.push(answers.bottleneck)
-  }
-  const byWeakness = [...pillars].sort(
+  const weakest = [...pillars].sort(
     (a, b) => a.score - b.score || PILLAR_IDS.indexOf(a.id) - PILLAR_IDS.indexOf(b.id)
-  )
-  for (const pillar of byWeakness) {
-    if (quickWinIds.length >= 3) break
-    if (!quickWinIds.includes(pillar.id)) quickWinIds.push(pillar.id)
-  }
-
-  const quickWins = quickWinIds.slice(0, 3).map((id) => {
-    if (id === 'capacity') return CAPACITY_WIN
-    const pillar = PILLAR_BY_ID.get(id)!
-    const option = pillar.options.find((item) => item.id === answers[id])!
-    return option.quickWin
-  })
+  )[0]
+  const playbook = PLAYBOOKS[weakest.id]
 
   return {
     score,
+    maxScore: SCORE_MAX,
+    percent: Math.round((score / SCORE_MAX) * 100),
     categoryLabel: category.label,
     categorySummary: category.summary,
     pillars,
-    strengths,
-    bottlenecks,
-    statedBottleneck: stated.label,
-    quickWins,
+    blindSpot: {
+      id: weakest.id,
+      label: weakest.label,
+      score: weakest.score,
+      diagnosis: playbook.diagnosis,
+      quickWins: playbook.quickWins,
+      reflections: playbook.reflections,
+      transition: playbook.transition,
+    },
   }
 }
 
@@ -516,14 +329,11 @@ export function describeAnswers(answers: unknown): { question: string; answer: s
 function isAnswerMap(value: unknown): value is AnswerMap {
   if (!value || typeof value !== 'object') return false
   const record = value as Record<string, unknown>
-  for (const pillar of PILLARS) {
-    const selected = record[pillar.id]
-    if (typeof selected !== 'string') return false
-    if (!pillar.options.some((option) => option.id === selected)) return false
+  for (const question of QUESTIONS) {
+    const selected = record[question.id]
+    if (selected !== '0' && selected !== '1' && selected !== '2' && selected !== '3') return false
+    if (!QUESTION_BY_ID.get(question.id)?.options.some((option) => option.id === selected)) return false
   }
-  const bottleneck = record.bottleneck
-  if (typeof bottleneck !== 'string') return false
-  if (!BOTTLENECKS.some((option) => option.id === bottleneck)) return false
   return true
 }
 
@@ -580,8 +390,7 @@ export function validateSubmission(
   if (!record.answers || typeof record.answers !== 'object') {
     return { ok: false, error: 'Bitte alle Fragen beantworten.' }
   }
-  const answersRecord = record.answers as Record<string, unknown>
-  if (!isAnswerMap(answersRecord)) {
+  if (!isAnswerMap(record.answers)) {
     return { ok: false, error: 'Bitte alle Fragen vollständig beantworten.' }
   }
 
@@ -598,7 +407,7 @@ export function validateSubmission(
       website: websiteResult,
       email: emailRaw,
       newsletterOptIn: record.newsletterOptIn,
-      answers: answersRecord,
+      answers: record.answers,
     },
   }
 }
@@ -629,8 +438,6 @@ function sanitizeWebsite(value: unknown): string | null | 'invalid' {
   if (url.username || url.password) return 'invalid'
   if (!url.hostname.includes('.') || url.hostname.includes(' ')) return 'invalid'
   url.hash = ''
-  url.username = ''
-  url.password = ''
   const href = url.toString()
   if (href.length > 300) return 'invalid'
   return href
@@ -640,4 +447,3 @@ export function analysisFromStoredAnswers(answers: unknown): MarketingAnalysis |
   if (!isAnswerMap(answers)) return null
   return buildAnalysis(answers)
 }
-

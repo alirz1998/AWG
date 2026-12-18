@@ -1,6 +1,7 @@
 import { randomBytes } from 'crypto'
 import { createServiceClient } from '@/lib/supabase/service'
 import { analysisFromStoredAnswers, buildAnalysis, type MarketingAnalysis, type ValidatedSubmission } from '@/lib/marketing-analysis'
+import { parseWebsiteCheck, type WebsiteCheck } from '@/lib/website-check'
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{20,200}$/
 
@@ -12,7 +13,10 @@ export function isPublicToken(value: string): boolean {
   return TOKEN_PATTERN.test(value)
 }
 
-export async function insertMarketingLead(data: ValidatedSubmission): Promise<{ reportToken: string; confirmationToken: string }> {
+export async function insertMarketingLead(
+  data: ValidatedSubmission,
+  websiteCheck: WebsiteCheck | null
+): Promise<{ reportToken: string; confirmationToken: string }> {
   const analysis = buildAnalysis(data.answers)
   const supabase = createServiceClient()
   const reportToken = newToken()
@@ -23,6 +27,7 @@ export async function insertMarketingLead(data: ValidatedSubmission): Promise<{ 
     contact_name: data.contactName,
     email: data.email,
     website: data.website,
+    website_check: websiteCheck,
     newsletter_opt_in: data.newsletterOptIn,
     answers: data.answers,
     score: analysis.score,
@@ -76,17 +81,19 @@ export async function confirmMarketingLead(token: string): Promise<ConfirmedLead
   }
 }
 
-export async function getPublicReport(token: string): Promise<{ companyName: string; analysis: MarketingAnalysis } | null> {
+export async function getPublicReport(
+  token: string
+): Promise<{ companyName: string; analysis: MarketingAnalysis; websiteCheck: WebsiteCheck | null } | null> {
   if (!isPublicToken(token)) return null
   const supabase = createServiceClient()
   const { data, error } = await supabase
     .from('marketing_leads')
-    .select('company_name, answers')
+    .select('company_name, answers, website_check')
     .eq('report_token', token)
     .maybeSingle()
 
   if (error || !data) return null
   const analysis = analysisFromStoredAnswers(data.answers)
   if (!analysis) return null
-  return { companyName: data.company_name, analysis }
+  return { companyName: data.company_name, analysis, websiteCheck: parseWebsiteCheck(data.website_check) }
 }

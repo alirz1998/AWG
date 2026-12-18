@@ -112,7 +112,7 @@ export default function AnalyseWizard() {
         >
           <h1 className="text-2xl font-light">Kostenlose Marketinganalyse</h1>
           <p className="mt-2 text-sm leading-relaxed text-white/75">
-            In etwa einer Minute siehst du, wo euer Marketing steht — mit Score und drei konkreten Schritten für die nächsten 30 Tage. Unverbindlich.
+            In etwa einer Minute siehst du, wo euer Marketing steht — mit Reifegrad, größtem blindem Fleck und drei Schritten für die nächsten 14 Tage. Unverbindlich.
           </p>
 
           <div className="mt-6 space-y-4">
@@ -229,18 +229,20 @@ export default function AnalyseWizard() {
           <ScoreHero score={analysis.score} categoryLabel={analysis.categoryLabel} categorySummary={analysis.categorySummary} />
 
           <section className="mt-4 rounded-3xl bg-[var(--card)] p-6 shadow-sm">
-            <h2 className="mb-4 text-lg font-light">Eure Bereiche im Überblick</h2>
+            <h2 className="mb-4 text-lg font-light">Die fünf Säulen</h2>
             <PillarBars pillars={analysis.pillars} />
           </section>
 
           <section className="mt-4 rounded-3xl bg-[var(--surface)] p-6 shadow-sm">
             <h2 className="text-lg font-light">Die volle Auswertung</h2>
             <ul className="mt-3 space-y-1 text-sm text-white/75">
-              <li>Was bei euch schon trägt</li>
-              <li>Die größten Hebel, inklusive eures genannten Engpasses</li>
-              <li>3 konkrete Schritte für die nächsten 30 Tage</li>
+              <li>Scharfe Diagnose eures größten blinden Flecks</li>
+              <li>3 Quick-Wins für die nächsten 14 Tage</li>
+              <li>2 Fragen zum Weiterdenken</li>
             </ul>
-            <p className="mt-3 text-sm text-white/60">Gib deine E-Mail an, dann öffnet sich der Bericht. Speichern kannst du ihn über den Link.</p>
+            <p className="mt-3 text-sm text-white/60">
+              Gib deine E-Mail an, dann öffnet sich der Bericht. Wenn du eine Website angegeben hast, prüfen wir sie dabei technisch mit. Speichern kannst du den Bericht über den Link.
+            </p>
           </section>
 
           <form onSubmit={handleUnlock} className="relative mt-4 rounded-3xl bg-[var(--card)] p-6 shadow-sm">

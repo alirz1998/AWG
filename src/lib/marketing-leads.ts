@@ -15,6 +15,7 @@ export type MarketingLead = {
   contact_name: string | null
   email: string
   website: string | null
+  website_check: unknown
   newsletter_opt_in: boolean
   answers: unknown
   score: number

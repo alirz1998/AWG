@@ -4,7 +4,7 @@ import Footer from '@/components/Footer'
 export const metadata: Metadata = {
   title: 'Kostenlose Marketinganalyse | AWG',
   description:
-    'In etwa einer Minute sehen, wo das Marketing steht — mit Score, Hebeln und drei konkreten Schritten für die nächsten 30 Tage.',
+    'In etwa einer Minute sehen, wo das Marketing steht — mit Reifegrad, größtem blindem Fleck und drei Schritten für die nächsten 14 Tage.',
 }
 
 export default function AnalyseLayout({ children }: { children: React.ReactNode }) {

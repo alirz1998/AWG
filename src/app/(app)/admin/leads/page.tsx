@@ -58,7 +58,7 @@ async function LeadsLoader() {
   const { data, error } = await supabase
     .from('marketing_leads')
     .select(
-      'id, company_name, contact_name, email, website, newsletter_opt_in, answers, score, category_label, status, email_confirmed_at, newsletter_confirmed_at, converted_company_id, created_at'
+      'id, company_name, contact_name, email, website, website_check, newsletter_opt_in, answers, score, category_label, status, email_confirmed_at, newsletter_confirmed_at, converted_company_id, created_at'
     )
     .order('created_at', { ascending: false })
 
@@ -81,6 +81,7 @@ async function LeadsLoader() {
       contact_name: row.contact_name,
       email: row.email,
       website: row.website,
+      website_check: row.website_check,
       newsletter_opt_in: row.newsletter_opt_in,
       answers: row.answers,
       score: row.score,

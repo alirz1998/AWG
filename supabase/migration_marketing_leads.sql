@@ -16,6 +16,7 @@ create table if not exists public.marketing_leads (
   contact_name text,
   email text not null,
   website text,
+  website_check jsonb,
   newsletter_opt_in boolean not null default false,
   answers jsonb not null,
   score integer not null,
@@ -32,11 +33,18 @@ create table if not exists public.marketing_leads (
   constraint marketing_leads_email_len check (char_length(email) between 3 and 254 and position('@' in email) > 1),
   constraint marketing_leads_website_len check (website is null or char_length(website) between 1 and 300),
   constraint marketing_leads_category_label_len check (char_length(category_label) between 1 and 120),
-  constraint marketing_leads_score_range check (score between 0 and 100),
+  constraint marketing_leads_score_range check (score between 0 and 30),
   constraint marketing_leads_status_value check (status in ('neu', 'kontaktiert', 'kunde', 'archiviert')),
   constraint marketing_leads_confirmation_token_len check (char_length(confirmation_token) between 20 and 200),
   constraint marketing_leads_report_token_len check (char_length(report_token) between 20 and 200)
 );
+
+alter table public.marketing_leads add column if not exists website_check jsonb;
+
+-- Score ist 0–30 (5 Säulen à 0–6). Ein früherer Stand mit 0–100 wird hier nachgezogen.
+alter table public.marketing_leads drop constraint if exists marketing_leads_score_range;
+alter table public.marketing_leads
+  add constraint marketing_leads_score_range check (score between 0 and 30);
 
 do $$
 begin

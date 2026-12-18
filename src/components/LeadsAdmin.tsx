@@ -7,6 +7,7 @@ import { PillarBars } from '@/components/MarketingReport'
 import { convertLeadToCompany, deleteLead, updateLeadStatus } from '@/app/(app)/admin/leads/actions'
 import { toLeadsCsv } from '@/lib/leads-csv'
 import { analysisFromStoredAnswers, describeAnswers } from '@/lib/marketing-analysis'
+import { parseWebsiteCheck } from '@/lib/website-check'
 import { LEAD_STATUSES, LEAD_STATUS_LABELS, type LeadStatus, type MarketingLead } from '@/lib/marketing-leads'
 
 const selectClass = 'rounded-full border-none bg-[var(--field)] px-4 py-2 text-sm text-white'
@@ -101,7 +102,7 @@ export default function LeadsAdmin({ leads }: { leads: MarketingLead[] }) {
         <Kpi label="Leads" value={String(total)} />
         <Kpi label="Newsletter" value={String(optIns)} />
         <Kpi label="Bestätigt" value={String(confirmed)} />
-        <Kpi label="Ø Score" value={average === null ? '—' : String(average)} />
+        <Kpi label="Ø von 30" value={average === null ? '—' : String(average)} />
       </div>
 
       <div className="mb-4 flex flex-col gap-2 sm:flex-row">
@@ -159,7 +160,7 @@ export default function LeadsAdmin({ leads }: { leads: MarketingLead[] }) {
                     <p className="font-medium">{lead.company_name}</p>
                     <p className="text-white/70">{lead.email}</p>
                     <p className="text-white/50">
-                      Score {lead.score} · {lead.category_label}
+                      Score {lead.score}/30 · {lead.category_label}
                     </p>
                     <p className="text-white/50">
                       {formatDate(lead.created_at)} · {lead.newsletter_opt_in ? 'Newsletter: ja' : 'Newsletter: nein'} ·{' '}
@@ -229,10 +230,16 @@ export default function LeadsAdmin({ leads }: { leads: MarketingLead[] }) {
                       {lead.newsletter_confirmed_at ? formatDate(lead.newsletter_confirmed_at) : 'nein'}
                     </p>
                     {analysis ? (
-                      <PillarBars pillars={analysis.pillars} />
+                      <>
+                        <p className="text-white/70">
+                          Größter blinder Fleck: {analysis.blindSpot.label} ({analysis.blindSpot.score}/6)
+                        </p>
+                        <PillarBars pillars={analysis.pillars} />
+                      </>
                     ) : (
                       <p className="text-white/60">Die gespeicherten Antworten konnten nicht gelesen werden.</p>
                     )}
+                    <WebsiteCheckSummary value={lead.website_check} />
                     {described && (
                       <ul className="space-y-2">
                         {described.map((item) => (
@@ -304,6 +311,25 @@ function formatDate(value: string): string {
     timeStyle: 'short',
     timeZone: 'Europe/Vienna',
   }).format(date)
+}
+
+function WebsiteCheckSummary({ value }: { value: unknown }) {
+  const check = parseWebsiteCheck(value)
+  if (!check) return null
+  const marks = Object.values(check.checks)
+  const green = marks.filter((mark) => mark === 'gruen').length
+  const state = !check.reachable ? 'nicht erreichbar' : `${green} von ${marks.length} Punkten grün`
+  return (
+    <p>
+      <span className="text-white/50">Technischer Vertrauens-Check: </span>
+      {state}
+      {check.statusCode != null ? ` · HTTP ${check.statusCode}` : ''}
+      {check.responseTimeMs != null ? ` · ${check.responseTimeMs} ms` : ''}
+      {check.https ? ' · HTTPS' : ' · kein HTTPS'}
+      {check.viewport ? '' : ' · Viewport fehlt'}
+      {check.cta ? '' : ' · kein Kontakt-Einstieg'}
+    </p>
+  )
 }
 
 function safeHref(value: string | null): string | null {

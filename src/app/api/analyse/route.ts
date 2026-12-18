@@ -3,6 +3,7 @@ import { validateSubmission } from '@/lib/marketing-analysis'
 import { insertMarketingLead } from '@/lib/marketing-leads-db'
 import { clientIp, rateLimit } from '@/lib/rate-limit'
 import { sendConfirmationEmail } from '@/lib/resend-mail'
+import { runWebsiteCheck } from '@/lib/website-check-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,7 +42,8 @@ export async function POST(request: Request) {
   if (parsed.honeypot) return json({ ok: true })
 
   try {
-    const { reportToken, confirmationToken } = await insertMarketingLead(parsed.data)
+    const websiteCheck = parsed.data.website ? await runWebsiteCheck(parsed.data.website) : null
+    const { reportToken, confirmationToken } = await insertMarketingLead(parsed.data, websiteCheck)
     const origin = new URL(request.url).origin
     const confirmUrl = `${origin}/analyse/bestaetigen/${confirmationToken}`
     const delivery = await sendConfirmationEmail({
