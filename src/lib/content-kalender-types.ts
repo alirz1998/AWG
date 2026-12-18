@@ -17,6 +17,7 @@ export type ContentCalendarPayload = {
   linked: boolean
   needsCompany: boolean
   posts: MetricoolPost[]
+  approvals: Record<string, ContentApproval>
   fromCache: boolean
   refreshLimited: boolean
   quotaLimited: boolean
@@ -24,6 +25,16 @@ export type ContentCalendarPayload = {
   /** Staff-Vorschau: demo, echte Firma, oder null im normalen Admin-/Kundenmodus. */
   preview: 'demo' | 'company' | null
   error: string | null
+}
+
+export type ApprovalStatus = 'pending' | 'approved' | 'changes_requested' | 'rejected'
+
+export type ContentApproval = {
+  postKey: string
+  status: ApprovalStatus
+  comment: string | null
+  updatedByName: string | null
+  updatedAt: string
 }
 
 export type CalendarAnsicht = 'monat' | 'woche' | 'liste'
@@ -65,6 +76,7 @@ export function emptyCalendarPayload(month: string, isStaff: boolean): ContentCa
     linked: false,
     needsCompany: false,
     posts: [],
+    approvals: {},
     fromCache: false,
     refreshLimited: false,
     quotaLimited: false,
