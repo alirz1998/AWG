@@ -35,7 +35,7 @@ export async function POST(request: Request) {
 
   const { data: roles } = await supabase
     .from('user_project_roles')
-    .select('role, project_id, projects(id, service_type, companies(name))')
+    .select('role, project_id, projects(id, service_type, companies(id, name))')
 
   const isStaff = roles?.some((r) => r.role === 'awg_admin' || r.role === 'awg_team')
   const projectRoles = (roles ?? []).filter((r) => r.project_id)
@@ -62,9 +62,9 @@ export async function POST(request: Request) {
       const project = selected.projects as unknown as {
         id: string
         service_type: string
-        companies: { name: string }
+        companies: { id: string; name: string }
       }
-      navItems = getClientNavItems(project.id, project.service_type)
+      navItems = getClientNavItems(project.id, project.service_type, project.companies.id)
       contextLines.push(
         `Der Nutzer ist Kunde bei "${project.companies.name}", Rolle: ${
           ROLE_LABELS[selected.role] ?? selected.role

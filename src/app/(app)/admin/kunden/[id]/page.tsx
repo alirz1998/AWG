@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { SERVICE_LABELS, PROJECT_STATUS_LABELS } from '@/lib/labels'
 import KundennummerEditor from '@/components/KundennummerEditor'
 import DeleteCompanyButton from '@/components/DeleteCompanyButton'
+import MetricoolBrandEditor from '@/components/MetricoolBrandEditor'
+import { isMissingMetricoolColumn } from '@/lib/content-kalender'
 
 export default async function AdminKundeDetailPage({
   params,
@@ -18,15 +20,25 @@ export default async function AdminKundeDetailPage({
     redirect('/login')
   }
 
-  const { data: company } = await supabase
+  const withMetricool = await supabase
     .from('companies')
-    .select('id, name, branche, kundennummer')
+    .select('id, name, branche, kundennummer, metricool_blog_id')
     .eq('id', id)
     .single()
+
+  const metricoolReady = !withMetricool.error || !isMissingMetricoolColumn(withMetricool.error)
+  const { data: company } = metricoolReady
+    ? withMetricool
+    : await supabase.from('companies').select('id, name, branche, kundennummer').eq('id', id).single()
 
   if (!company) {
     notFound()
   }
+
+  const metricoolBlogId =
+    metricoolReady && 'metricool_blog_id' in company && typeof company.metricool_blog_id === 'string'
+      ? company.metricool_blog_id
+      : null
 
   const { data: projects } = await supabase
     .from('projects')
@@ -44,9 +56,14 @@ export default async function AdminKundeDetailPage({
         <DeleteCompanyButton companyId={company.id} companyName={company.name} />
       </div>
       {company.branche && <p className="mb-1 text-sm text-white/60">{company.branche}</p>}
-      <div className="mb-6">
+      <div className="mb-4">
         <KundennummerEditor companyId={company.id} initialValue={company.kundennummer} />
       </div>
+      <MetricoolBrandEditor
+        companyId={company.id}
+        initialBlogId={metricoolBlogId}
+        schemaReady={metricoolReady && !withMetricool.error}
+      />
 
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-medium">Projekte</h2>

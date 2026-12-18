@@ -57,6 +57,12 @@ export const STAFF_NAV_ITEMS: NavItem[] = [
     group: 'Kunden & Projekte',
   },
   {
+    label: 'Content-Kalender',
+    href: '/content-kalender',
+    description: 'Geplante Social-Media-Beiträge einer Kundenfirma ansehen',
+    group: 'Kunden & Projekte',
+  },
+  {
     label: 'Team-Mitglied einladen',
     href: '/admin/team',
     description: 'Ein neues AWG-Team-Mitglied einladen',
@@ -75,7 +81,7 @@ export const STAFF_NAV_ITEMS: NavItem[] = [
   },
 ]
 
-export function getClientNavItems(projectId: string, serviceType: string): NavItem[] {
+export function getClientNavItems(projectId: string, serviceType: string, companyId?: string): NavItem[] {
   const items: NavItem[] = [
     {
       label: 'Zielgruppenanalyse ausfüllen',
@@ -101,6 +107,11 @@ export function getClientNavItems(projectId: string, serviceType: string): NavIt
       label: 'Kalender abonnieren',
       href: '/kalender-abo',
       description: 'Termine, Deadlines und Meetings für dein Projekt automatisch in deinem eigenen Kalender (z. B. Apple Kalender) anzeigen lassen',
+    },
+    {
+      label: 'Content-Kalender',
+      href: companyId ? `/content-kalender?companyId=${companyId}` : '/content-kalender',
+      description: 'Geplante Social-Media-Beiträge im Monatskalender und in der Liste ansehen',
     },
   ]
 
