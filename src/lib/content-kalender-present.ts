@@ -2,13 +2,14 @@ import {
   NETWORK_ORDER,
   isVideoUrl,
   networkMeta,
+  postApprovalKey,
   postFallsInDateRange,
   shiftDateKey,
   viennaMondayKey,
   type MetricoolPost,
   type MetricoolPostStatus,
 } from '@/lib/metricool-model'
-import type { CalendarAnsicht } from '@/lib/content-kalender-types'
+import type { CalendarAnsicht, ContentApproval } from '@/lib/content-kalender-types'
 
 export type PostFormatId = 'post' | 'reel' | 'story' | 'karussell' | 'video'
 
@@ -18,6 +19,108 @@ export type PostFormat = {
 }
 
 const STATUS_ORDER: MetricoolPostStatus[] = ['Entwurf', 'Zur Freigabe', 'Geplant']
+
+export type ApprovalFilter = 'alle' | 'needs' | 'approved' | 'changes'
+
+export type ReviewKind = 'needs' | 'approved' | 'changes' | 'rejected'
+
+export function approvalGroup(approval: ContentApproval | undefined): Exclude<ApprovalFilter, 'alle'> {
+  if (approval?.status === 'approved') return 'approved'
+  if (approval?.status === 'changes_requested' || approval?.status === 'rejected') return 'changes'
+  return 'needs'
+}
+
+export function reviewPresentation(approval: ContentApproval | undefined): {
+  kind: ReviewKind
+  label: string
+  short: string
+  bar: string
+  dot: string
+  pill: string
+} {
+  if (approval?.status === 'approved') {
+    return {
+      kind: 'approved',
+      label: 'Freigegeben',
+      short: 'Frei',
+      bar: 'border-l-emerald-300/80',
+      dot: 'bg-emerald-300',
+      pill: 'bg-emerald-300/15 text-emerald-50',
+    }
+  }
+  if (approval?.status === 'rejected') {
+    return {
+      kind: 'rejected',
+      label: 'Abgelehnt',
+      short: 'Abgelehnt',
+      bar: 'border-l-rose-300/80',
+      dot: 'bg-rose-300',
+      pill: 'bg-rose-300/15 text-rose-50',
+    }
+  }
+  if (approval?.status === 'changes_requested') {
+    return {
+      kind: 'changes',
+      label: 'Änderung gewünscht',
+      short: 'Änderung',
+      bar: 'border-l-amber-200/80',
+      dot: 'bg-amber-200',
+      pill: 'bg-amber-200/15 text-amber-50',
+    }
+  }
+  return {
+    kind: 'needs',
+    label: 'Zur Freigabe',
+    short: 'Freigabe',
+    bar: 'border-l-amber-200/80',
+    dot: 'bg-amber-200',
+    pill: 'bg-amber-200/20 text-amber-50',
+  }
+}
+
+export function publishText(post: MetricoolPost): string {
+  if (post.autoPublish === true) return 'Veröffentlichung: Automatisch'
+  if (post.autoPublish === false) return 'Veröffentlichung: Manuell'
+  return 'Veröffentlichung: Nicht angegeben'
+}
+
+export function autoCardLabel(post: MetricoolPost, compact: boolean): string | null {
+  if (post.autoPublish === true) return 'Auto'
+  if (post.autoPublish === false) return compact ? 'Man.' : 'Manuell'
+  return null
+}
+
+export function aiText(post: MetricoolPost): { text: string; tone: 'on' | 'off' | 'unknown' } {
+  if (post.isAiGenerated === true) return { text: 'KI-Kennzeichnung: An', tone: 'on' }
+  if (post.isAiGenerated === false) return { text: 'KI-Kennzeichnung: Aus', tone: 'off' }
+  return { text: 'KI-Kennzeichnung: Nicht angegeben', tone: 'unknown' }
+}
+
+export function seedDemoApprovals(posts: MetricoolPost[]): Record<string, ContentApproval> {
+  const now = Date.now()
+  const map: Record<string, ContentApproval> = {}
+  for (const post of posts) {
+    const postKey = postApprovalKey(post)
+    if (post.id.includes('demo-fb-ig')) {
+      map[postKey] = {
+        postKey,
+        status: 'approved',
+        comment: null,
+        updatedByName: 'Lena Hofer',
+        updatedAt: new Date(now - 1000 * 60 * 60 * 26).toISOString(),
+      }
+    } else if (post.id.includes('demo-li-empfehlung')) {
+      map[postKey] = {
+        postKey,
+        status: 'changes_requested',
+        comment: 'Bitte den letzten Satz kürzer fassen.',
+        updatedByName: 'Lena Hofer',
+        updatedAt: new Date(now - 1000 * 60 * 45).toISOString(),
+      }
+    }
+  }
+  return map
+}
 
 export function postFormat(post: MetricoolPost): PostFormat {
   const types = post.providers.map((provider) => (provider.postType ?? '').toLowerCase())
@@ -53,10 +156,13 @@ export function filterPosts(
   posts: MetricoolPost[],
   channel: string,
   status: MetricoolPostStatus | 'alle',
+  approval: ApprovalFilter = 'alle',
+  approvals: Record<string, ContentApproval> = {},
 ): MetricoolPost[] {
   return posts.filter((post) => {
     if (channel !== 'alle' && !post.networks.includes(channel)) return false
     if (status !== 'alle' && post.status !== status) return false
+    if (approval !== 'alle' && approvalGroup(approvals[postApprovalKey(post)]) !== approval) return false
     return true
   })
 }

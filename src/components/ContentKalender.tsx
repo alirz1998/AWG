@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -18,6 +18,7 @@ import {
   viennaDateKey,
   viennaMondayKey,
   viennaMonthKey,
+  postApprovalKey,
   viennaTodayKey,
   weekDateKeys,
   weekForMonth,
@@ -26,16 +27,24 @@ import {
 } from '@/lib/metricool-model'
 import {
   contentKalenderHref,
+  type ApprovalStatus,
   type CalendarAnsicht,
+  type ContentApproval,
   type ContentCalendarPayload,
 } from '@/lib/content-kalender-types'
 import {
+  aiText,
+  autoCardLabel,
   channelLabel,
   channelsIn,
   filterPosts,
   postFormat,
+  publishText,
+  reviewPresentation,
+  seedDemoApprovals,
   statusesIn,
   weekMetricLabel,
+  type ApprovalFilter,
   type PostFormatId,
 } from '@/lib/content-kalender-present'
 
@@ -55,6 +64,23 @@ type DayBundle = { day: string; posts: MetricoolPost[] }
 type DrawerState =
   | { kind: 'post'; post: MetricoolPost; back?: DayBundle }
   | { kind: 'day'; day: string; posts: MetricoolPost[] }
+
+type SaveInput = { postKey: string; status: ApprovalStatus | null; comment: string | null }
+type SaveResult = { ok: true; approval: ContentApproval } | { ok: false; error: string }
+
+type ApprovalApi = {
+  approvals: Record<string, ContentApproval>
+  demo: boolean
+  save: (input: SaveInput) => Promise<SaveResult>
+}
+
+const ApprovalApiContext = createContext<ApprovalApi | null>(null)
+
+function useApprovals(): ApprovalApi {
+  const value = useContext(ApprovalApiContext)
+  if (!value) throw new Error('Freigabe fehlt')
+  return value
+}
 
 const HINTS: Record<string, string> = {
   neu: 'Aktualisiert. Die Beiträge wurden neu von Metricool geladen.',
@@ -77,17 +103,72 @@ export default function ContentKalender({
   const router = useRouter()
   const [channel, setChannel] = useState('alle')
   const [status, setStatus] = useState<MetricoolPostStatus | 'alle'>('alle')
+  const [approvalFilter, setApprovalFilter] = useState<ApprovalFilter>('alle')
   const [drawer, setDrawer] = useState<DrawerState | null>(null)
+  const syncKey = approvalSyncKey(payload)
+  const [seenKey, setSeenKey] = useState(syncKey)
+  const [approvals, setApprovals] = useState<Record<string, ContentApproval>>(() => initialApprovals(payload))
+  if (seenKey !== syncKey) {
+    setSeenKey(syncKey)
+    setApprovals(initialApprovals(payload))
+  }
   const closeDrawer = useCallback(() => setDrawer(null), [])
+  const saveApproval = useCallback(
+    async (input: SaveInput): Promise<SaveResult> => {
+      if (payload.demo) {
+        const current = approvals[input.postKey]
+        const approval: ContentApproval = {
+          postKey: input.postKey,
+          status: input.status ?? current?.status ?? 'pending',
+          comment: input.comment,
+          updatedByName: 'Lena Hofer',
+          updatedAt: new Date().toISOString(),
+        }
+        setApprovals((prev) => ({ ...prev, [input.postKey]: approval }))
+        return { ok: true, approval }
+      }
+      if (!payload.selectedCompanyId) return { ok: false, error: 'Keine Firma ausgewählt.' }
+      try {
+        const response = await fetch('/api/content-kalender/approval', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            companyId: payload.selectedCompanyId,
+            postKey: input.postKey,
+            status: input.status,
+            comment: input.comment,
+          }),
+        })
+        const body = (await response.json().catch(() => null)) as { error?: unknown; approval?: unknown } | null
+        const approval = body?.approval
+        if (!response.ok || !isApprovalPayload(approval)) {
+          const message = body && typeof body.error === 'string' ? body.error : 'Die Freigabe konnte nicht gespeichert werden.'
+          return { ok: false, error: message }
+        }
+        setApprovals((prev) => ({ ...prev, [approval.postKey]: approval }))
+        return { ok: true, approval }
+      } catch {
+        return { ok: false, error: 'Die Freigabe konnte nicht gespeichert werden.' }
+      }
+    },
+    [approvals, payload.demo, payload.selectedCompanyId],
+  )
+  const approvalApi = useMemo<ApprovalApi>(
+    () => ({ approvals, demo: payload.demo, save: saveApproval }),
+    [approvals, payload.demo, saveApproval],
+  )
   const hint = hinweis && HINTS[hinweis] ? HINTS[hinweis] : null
   const showToolbar = payload.schemaReady && payload.linked && payload.configured && Boolean(payload.selectedCompanyId)
   const channels = useMemo(() => channelsIn(payload.posts), [payload.posts])
   const statuses = useMemo(() => statusesIn(payload.posts), [payload.posts])
   const activeChannel = channel !== 'alle' && channels.includes(channel) ? channel : 'alle'
   const activeStatus = status !== 'alle' && statuses.includes(status) ? status : 'alle'
-  const filtered = filterPosts(payload.posts, activeChannel, activeStatus)
+  const filtered = useMemo(
+    () => filterPosts(payload.posts, activeChannel, activeStatus, approvalFilter, approvals),
+    [payload.posts, activeChannel, activeStatus, approvalFilter, approvals],
+  )
   const postsByDay = groupByDay(filtered)
-  const filtersActive = activeChannel !== 'alle' || activeStatus !== 'alle'
+  const filtersActive = activeChannel !== 'alle' || activeStatus !== 'alle' || approvalFilter !== 'alle'
   const adminPicker = payload.isStaff && !payload.preview && payload.companies.length > 0
   const clientPicker = !payload.isStaff && payload.companies.length > 1
   const metric = weekMetricLabel(payload.posts, ansicht, week, payload.month)
@@ -115,6 +196,7 @@ export default function ContentKalender({
   }
 
   return (
+    <ApprovalApiContext.Provider value={approvalApi}>
     <div data-calendar-view={ansicht} className="mx-auto w-full max-w-7xl px-3 pb-28 pt-5 sm:px-5 sm:pt-7">
       <Link href="/dashboard" className="text-sm text-white/55 underline decoration-white/30 underline-offset-2">
         ← Zurück zur Übersicht
@@ -168,8 +250,10 @@ export default function ContentKalender({
         statuses={statuses}
         channel={activeChannel}
         status={activeStatus}
+        approval={approvalFilter}
         onChannel={setChannel}
         onStatus={setStatus}
+        onApproval={setApprovalFilter}
         href={href}
         onOpenPost={(post) => openPost(post)}
         onOpenDay={openDay}
@@ -184,6 +268,7 @@ export default function ContentKalender({
         />
       ) : null}
     </div>
+    </ApprovalApiContext.Provider>
   )
 }
 
@@ -235,8 +320,10 @@ function CalendarBody({
   statuses,
   channel,
   status,
+  approval,
   onChannel,
   onStatus,
+  onApproval,
   href,
   onOpenPost,
   onOpenDay,
@@ -252,8 +339,10 @@ function CalendarBody({
   statuses: MetricoolPostStatus[]
   channel: string
   status: MetricoolPostStatus | 'alle'
+  approval: ApprovalFilter
   onChannel: (value: string) => void
   onStatus: (value: MetricoolPostStatus | 'alle') => void
+  onApproval: (value: ApprovalFilter) => void
   href: (patch: HrefPatch) => string
   onOpenPost: (post: MetricoolPost) => void
   onOpenDay: (day: string, posts: MetricoolPost[]) => void
@@ -331,8 +420,10 @@ function CalendarBody({
           statuses={statuses}
           channel={channel}
           status={status}
+          approval={approval}
           onChannel={onChannel}
           onStatus={onStatus}
+          onApproval={onApproval}
         />
       ) : null}
 
@@ -367,8 +458,10 @@ function Toolbar({
   statuses,
   channel,
   status,
+  approval,
   onChannel,
   onStatus,
+  onApproval,
 }: {
   month: string
   week: string | null
@@ -379,8 +472,10 @@ function Toolbar({
   statuses: MetricoolPostStatus[]
   channel: string
   status: MetricoolPostStatus | 'alle'
+  approval: ApprovalFilter
   onChannel: (value: string) => void
   onStatus: (value: MetricoolPostStatus | 'alle') => void
+  onApproval: (value: ApprovalFilter) => void
 }) {
   const currentMonth = viennaMonthKey()
   const monday = ansicht === 'woche' ? (week ?? viennaMondayKey()) : null
@@ -442,6 +537,28 @@ function Toolbar({
         )}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2" aria-label="Freigabe">
+        <FilterChip
+          pressed={approval === 'needs'}
+          tone="amber"
+          onClick={() => onApproval(approval === 'needs' ? 'alle' : 'needs')}
+        >
+          Zur Freigabe
+        </FilterChip>
+        <FilterChip
+          pressed={approval === 'approved'}
+          onClick={() => onApproval(approval === 'approved' ? 'alle' : 'approved')}
+        >
+          Freigegeben
+        </FilterChip>
+        <FilterChip
+          pressed={approval === 'changes'}
+          onClick={() => onApproval(approval === 'changes' ? 'alle' : 'changes')}
+        >
+          Änderung
+        </FilterChip>
+      </div>
+
       <div className="flex flex-wrap items-center gap-2" aria-label="Filter">
         <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Kanal">
           <FilterChip pressed={channel === 'alle'} onClick={() => onChannel('alle')}>
@@ -497,20 +614,22 @@ function StepLink({ href, label, children }: { href: string; label: string; chil
 function FilterChip({
   pressed,
   onClick,
+  tone = 'neutral',
   children,
 }: {
   pressed: boolean
   onClick: () => void
+  tone?: 'neutral' | 'amber'
   children: string
 }) {
+  const idle = tone === 'amber' ? 'bg-amber-200/15 text-amber-50' : 'bg-[var(--field)] text-white/70'
+  const active = tone === 'amber' ? 'bg-amber-200/30 font-medium text-amber-50' : 'bg-white/15 font-medium text-white'
   return (
     <button
       type="button"
       aria-pressed={pressed}
       onClick={onClick}
-      className={`inline-flex h-9 items-center rounded-full px-3 text-sm transition active:scale-95 ${
-        pressed ? 'bg-white/15 font-medium text-white' : 'bg-[var(--field)] text-white/70'
-      }`}
+      className={`inline-flex h-9 items-center rounded-full px-3 text-sm transition active:scale-95 ${pressed ? active : idle}`}
     >
       {children}
     </button>
@@ -737,11 +856,23 @@ function VisualCard({
   density: 'month' | 'week' | 'list'
   onOpen: (post: MetricoolPost) => void
 }) {
-  const tone = statusTone(post.status)
+  const { approvals } = useApprovals()
+  const approval = approvals[postApprovalKey(post)]
+  const review = reviewPresentation(approval)
   const format = postFormat(post)
   const time = formatViennaTime(post.dateTime)
   const caption = post.text.trim()
-  const label = [time && `${time} Uhr`, format.label, caption.slice(0, 90)].filter(Boolean).join(', ')
+  const auto = autoCardLabel(post, density === 'month')
+  const label = [
+    time && `${time} Uhr`,
+    review.label,
+    auto,
+    post.isAiGenerated ? 'KI' : null,
+    format.label,
+    caption.slice(0, 90),
+  ]
+    .filter(Boolean)
+    .join(', ')
 
   if (density === 'month') {
     return (
@@ -749,14 +880,18 @@ function VisualCard({
         type="button"
         onClick={() => onOpen(post)}
         aria-label={label}
-        className={`flex w-full min-w-0 flex-col overflow-hidden rounded-lg border-l-2 bg-black/25 text-left transition hover:brightness-110 active:scale-[0.99] sm:flex-row sm:items-center sm:gap-1 sm:p-1 ${tone.bar}`}
+        className={`flex w-full min-w-0 flex-col overflow-hidden rounded-lg border-l-2 bg-black/25 text-left transition hover:brightness-110 active:scale-[0.99] sm:flex-row sm:items-center sm:gap-1 sm:p-1 ${review.bar}`}
       >
         <Thumb post={post} ratio="square" className="mx-auto w-11 shrink-0 sm:mx-0 sm:w-12" />
         <span className="min-w-0 flex-1 px-1 py-0.5 sm:px-0">
           <span className="flex items-center gap-1 text-[9px] text-white/80 sm:text-[10px]">
-            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${tone.dot}`} aria-hidden="true" />
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${review.dot}`} aria-hidden="true" />
             <span className="truncate">{time}</span>
             <ChannelMarks post={post} limit={1} />
+          </span>
+          <span className="mt-0.5 flex flex-wrap items-center gap-1">
+            <ReviewChip review={review} compact />
+            <QuietMarks auto={auto} ai={post.isAiGenerated === true} />
           </span>
           {caption ? <span className="mt-0.5 hidden text-[10px] leading-tight text-white/60 sm:line-clamp-2">{caption}</span> : null}
         </span>
@@ -770,13 +905,17 @@ function VisualCard({
         type="button"
         onClick={() => onOpen(post)}
         aria-label={label}
-        className={`flex w-full min-w-0 flex-col overflow-hidden rounded-xl border-l-2 bg-black/25 text-left transition hover:brightness-110 active:scale-[0.99] ${tone.bar}`}
+        className={`flex w-full min-w-0 flex-col overflow-hidden rounded-xl border-l-2 bg-black/25 text-left transition hover:brightness-110 active:scale-[0.99] ${review.bar}`}
       >
         <Thumb post={post} ratio="portrait" />
         <span className="flex flex-wrap items-center gap-1 px-1.5 pt-1 text-[11px] text-white/85">
-          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${tone.dot}`} aria-hidden="true" />
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${review.dot}`} aria-hidden="true" />
           <span>{time}</span>
           <ChannelMarks post={post} />
+          <QuietMarks auto={auto} ai={post.isAiGenerated === true} />
+        </span>
+        <span className="px-1.5 pt-1">
+          <ReviewChip review={review} />
         </span>
         {caption ? <span className="line-clamp-2 px-1.5 pb-1.5 pt-0.5 text-[11px] leading-snug text-white/70">{caption}</span> : null}
       </button>
@@ -788,16 +927,17 @@ function VisualCard({
       type="button"
       onClick={() => onOpen(post)}
       aria-label={label}
-      className={`flex w-full gap-3 rounded-2xl border-l-2 bg-[var(--card)] p-2.5 text-left transition hover:brightness-110 active:scale-[0.99] ${tone.bar}`}
+      className={`flex w-full gap-3 rounded-2xl border-l-2 bg-[var(--card)] p-2.5 text-left transition hover:brightness-110 active:scale-[0.99] ${review.bar}`}
     >
       <Thumb post={post} ratio="portrait" className="w-[4.75rem] shrink-0 rounded-xl" />
       <span className="min-w-0 flex-1 py-0.5">
         <span className="flex items-start justify-between gap-2">
-          <span className="flex items-center gap-2 text-sm">
-            <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} aria-hidden="true" />
+          <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+            <span className={`h-1.5 w-1.5 rounded-full ${review.dot}`} aria-hidden="true" />
             {time} Uhr
+            <QuietMarks auto={auto} ai={post.isAiGenerated === true} />
           </span>
-          <StatusPill status={post.status} />
+          <ReviewChip review={review} />
         </span>
         <span className="mt-1.5 flex">
           <ChannelMarks post={post} />
@@ -805,6 +945,31 @@ function VisualCard({
         {caption ? <span className="mt-1 line-clamp-2 text-sm leading-snug text-white/75">{caption}</span> : null}
       </span>
     </button>
+  )
+}
+
+function ReviewChip({
+  review,
+  compact = false,
+}: {
+  review: ReturnType<typeof reviewPresentation>
+  compact?: boolean
+}) {
+  return (
+    <span className={`inline-flex max-w-full shrink-0 items-center gap-1 truncate rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-tight ${review.pill}`}>
+      {review.kind === 'approved' ? <span aria-hidden="true">✓</span> : null}
+      <span className="truncate">{compact ? review.short : review.label}</span>
+    </span>
+  )
+}
+
+function QuietMarks({ auto, ai }: { auto: string | null; ai: boolean }) {
+  if (!auto && !ai) return null
+  return (
+    <span className="inline-flex items-center gap-1 text-[9px] font-medium tracking-wide text-white/45">
+      {auto ? <span>{auto}</span> : null}
+      {ai ? <span className="rounded bg-violet-400/40 px-1 text-white">KI</span> : null}
+    </span>
   )
 }
 
@@ -967,6 +1132,8 @@ function PostDetail({ post, onBack }: { post: MetricoolPost; onBack: (() => void
   const format = postFormat(post)
   const image = previewImage(post.media)
   const video = post.media.find((url) => isVideoUrl(url))
+  const ai = aiText(post)
+  const day = viennaDateKey(post.dateTime)
   return (
     <div>
       {onBack ? (
@@ -975,19 +1142,176 @@ function PostDetail({ post, onBack }: { post: MetricoolPost; onBack: (() => void
         </button>
       ) : null}
       <HeroMedia post={post} image={image} video={video ?? null} />
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium tracking-wide">{format.label}</span>
-        <StatusPill status={post.status} />
+      <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed">{post.text.trim() || 'Ohne Text'}</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <MetaPill>{publishText(post)}</MetaPill>
+        <MetaPill tone={ai.tone}>{ai.text}</MetaPill>
         {post.networks.map((network) => (
-          <span key={network} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-1 text-[11px] text-white/80">
+          <span key={network} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-white/80">
             <span className={`h-1.5 w-1.5 rounded-full ${networkMeta(network).dot}`} aria-hidden="true" />
             {networkMeta(network).label}
           </span>
         ))}
+        <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium">{format.label}</span>
+        <MetaPill>{`${formatCalendarDay(day)} · ${formatViennaTime(post.dateTime)} Uhr`}</MetaPill>
       </div>
-      <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed">{post.text.trim() || 'Ohne Text'}</p>
       {post.tags.length > 0 ? <p className="mt-3 text-xs text-white/55">Tags: {post.tags.join(', ')}</p> : null}
+      <ApprovalPanel post={post} />
     </div>
+  )
+}
+
+function MetaPill({ children, tone = 'neutral' }: { children: string; tone?: 'neutral' | 'on' | 'off' | 'unknown' }) {
+  const toneClass =
+    tone === 'on'
+      ? 'bg-violet-400/45 text-white ring-1 ring-violet-200/70'
+      : tone === 'off' || tone === 'unknown'
+        ? 'bg-white/5 text-white/55'
+        : 'bg-white/10 text-white/85'
+  return (
+    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium ${tone === 'unknown' ? 'italic' : ''} ${toneClass}`}>
+      {children}
+    </span>
+  )
+}
+
+function ApprovalPanel({ post }: { post: MetricoolPost }) {
+  const { approvals, demo, save } = useApprovals()
+  const approval = approvals[postApprovalKey(post)]
+  const review = reviewPresentation(approval)
+  const approvalKey = `${post.id}:${approval?.status ?? ''}:${approval?.updatedAt ?? ''}:${approval?.comment ?? ''}`
+  const [seenApproval, setSeenApproval] = useState(approvalKey)
+  const [note, setNote] = useState(approval?.comment ?? '')
+  const [rejecting, setRejecting] = useState(false)
+  const [saving, setSaving] = useState<null | 'approve' | 'reject' | 'note' | 'reset'>(null)
+  const [error, setError] = useState<string | null>(null)
+  const noteRef = useRef<HTMLTextAreaElement>(null)
+  const noteId = useId()
+  const decided =
+    approval?.status === 'approved' || approval?.status === 'rejected' || approval?.status === 'changes_requested'
+  if (seenApproval !== approvalKey) {
+    setSeenApproval(approvalKey)
+    setNote(approval?.comment ?? '')
+    setRejecting(false)
+    setError(null)
+  }
+
+  async function commit(kind: 'approve' | 'reject' | 'note' | 'reset') {
+    setSaving(kind)
+    setError(null)
+    const comment = note.trim() ? note.trim() : null
+    const status: ApprovalStatus | null =
+      kind === 'approve'
+        ? 'approved'
+        : kind === 'reject'
+          ? comment
+            ? 'changes_requested'
+            : 'rejected'
+          : kind === 'reset'
+            ? 'pending'
+            : null
+    const result = await save({ postKey: postApprovalKey(post), status, comment })
+    setSaving(null)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    setRejecting(false)
+  }
+
+  return (
+    <section className="mt-5 rounded-2xl bg-black/20 p-3" aria-label="Freigabe und Notizen">
+      <h3 className="text-sm font-medium">Freigabe & Notizen</h3>
+      <p className="mt-2">
+        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${review.pill}`}>
+          <span className={`h-1.5 w-1.5 rounded-full ${review.dot}`} aria-hidden="true" />
+          {review.label}
+        </span>
+      </p>
+      {approval ? (
+        <p className="mt-2 text-xs text-white/70">
+          {[approval.updatedByName, formatApprovalTime(approval.updatedAt)].filter(Boolean).join(' · ')}
+        </p>
+      ) : (
+        <p className="mt-2 text-xs text-white/55">Noch keine Reaktion.</p>
+      )}
+      {approval?.comment ? <p className="mt-2 whitespace-pre-wrap text-sm text-white/85">{approval.comment}</p> : null}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={saving !== null}
+          onClick={() => commit('approve')}
+          className="inline-flex min-h-11 items-center rounded-full bg-emerald-500 px-4 text-sm font-medium text-white transition active:scale-95 disabled:opacity-60"
+        >
+          {saving === 'approve' ? 'Speichert…' : 'Freigeben'}
+        </button>
+        <button
+          type="button"
+          disabled={saving !== null}
+          onClick={() => {
+            setRejecting(true)
+            noteRef.current?.focus()
+          }}
+          className="inline-flex min-h-11 items-center rounded-full bg-rose-500 px-4 text-sm font-medium text-white transition active:scale-95 disabled:opacity-60"
+        >
+          Ablehnen
+        </button>
+      </div>
+      {rejecting ? (
+        <p className="mt-2 text-xs leading-relaxed text-amber-50/90">
+          Optionaler Hinweis. Mit Text wird eine Änderung angefragt, ohne Text wird der Beitrag abgelehnt.
+        </p>
+      ) : null}
+      <label className="mt-4 block text-xs font-medium text-white/70" htmlFor={noteId}>
+        Notiz
+      </label>
+      <textarea
+        ref={noteRef}
+        id={noteId}
+        value={note}
+        maxLength={1000}
+        rows={3}
+        onChange={(event) => setNote(event.target.value)}
+        placeholder="Hinweis für das AWG-Team"
+        className="mt-1 w-full resize-y rounded-xl border border-white/10 bg-black/25 px-3 py-2 text-sm text-white outline-none placeholder:text-white/35"
+      />
+      <div className="mt-2 flex flex-wrap gap-2">
+        {rejecting ? (
+          <button
+            type="button"
+            disabled={saving !== null}
+            onClick={() => commit('reject')}
+            className="inline-flex min-h-11 items-center rounded-full bg-rose-500 px-4 text-sm font-medium text-white transition active:scale-95 disabled:opacity-60"
+          >
+            {saving === 'reject' ? 'Speichert…' : 'Ablehnung senden'}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          disabled={saving !== null}
+          onClick={() => commit('note')}
+          className="inline-flex min-h-11 items-center rounded-full bg-white/10 px-4 text-sm font-medium transition active:scale-95 disabled:opacity-60"
+        >
+          {saving === 'note' ? 'Speichert…' : 'Notiz speichern'}
+        </button>
+        {decided ? (
+          <button
+            type="button"
+            disabled={saving !== null}
+            onClick={() => commit('reset')}
+            className="inline-flex min-h-11 items-center rounded-full px-3 text-sm text-white/70 underline disabled:opacity-60"
+          >
+            {saving === 'reset' ? 'Speichert…' : 'Zurücksetzen'}
+          </button>
+        ) : null}
+      </div>
+      {demo ? <p className="mt-3 text-[11px] text-white/50">Demo-Modus: wird nicht gespeichert.</p> : null}
+      {error ? (
+        <p className="mt-2 text-sm text-rose-100" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </section>
   )
 }
 
@@ -1057,27 +1381,6 @@ function FormatGlyph({ id, large = false }: { id: PostFormatId; large?: boolean 
   )
 }
 
-function StatusPill({ status }: { status: MetricoolPostStatus }) {
-  const tone = statusTone(status)
-  const label = status === 'Zur Freigabe' ? 'Freigabe' : status
-  return (
-    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${tone.pill}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} aria-hidden="true" />
-      {label}
-    </span>
-  )
-}
-
-function statusTone(status: MetricoolPostStatus): { bar: string; dot: string; pill: string } {
-  if (status === 'Entwurf') {
-    return { bar: 'border-l-white/40', dot: 'bg-white/55', pill: 'bg-white/10 text-white/75' }
-  }
-  if (status === 'Zur Freigabe') {
-    return { bar: 'border-l-amber-200/80', dot: 'bg-amber-200', pill: 'bg-amber-200/15 text-amber-50' }
-  }
-  return { bar: 'border-l-emerald-300/80', dot: 'bg-emerald-300', pill: 'bg-emerald-300/15 text-emerald-50' }
-}
-
 function Notice({ children }: { children: React.ReactNode }) {
   return <div className="rounded-2xl bg-[var(--card)] px-4 py-4 text-sm leading-relaxed text-white/80">{children}</div>
 }
@@ -1103,5 +1406,44 @@ function groupByDay(posts: MetricoolPost[]): Map<string, MetricoolPost[]> {
 }
 
 function postKey(post: MetricoolPost): string {
-  return post.uuid ?? post.id
+  return postApprovalKey(post)
+}
+
+function initialApprovals(payload: ContentCalendarPayload): Record<string, ContentApproval> {
+  return payload.demo ? seedDemoApprovals(payload.posts) : payload.approvals
+}
+
+function approvalSyncKey(payload: ContentCalendarPayload): string {
+  if (payload.demo) return `demo:${payload.month}:${payload.posts.map((post) => post.id).join('|')}`
+  const stamp = Object.keys(payload.approvals)
+    .sort()
+    .map((key) => {
+      const item = payload.approvals[key]
+      return `${key}:${item.status}:${item.updatedAt}:${item.comment ?? ''}`
+    })
+    .join('|')
+  return `live:${payload.selectedCompanyId ?? ''}:${payload.month}:${stamp}`
+}
+
+function isApprovalPayload(value: unknown): value is ContentApproval {
+  if (!value || typeof value !== 'object') return false
+  const row = value as Partial<ContentApproval>
+  return (
+    typeof row.postKey === 'string' &&
+    (row.status === 'pending' || row.status === 'approved' || row.status === 'changes_requested' || row.status === 'rejected') &&
+    typeof row.updatedAt === 'string'
+  )
+}
+
+function formatApprovalTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('de-AT', {
+    timeZone: 'Europe/Vienna',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
 }

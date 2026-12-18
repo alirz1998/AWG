@@ -275,6 +275,8 @@ type DemoDraft = {
   providers: MetricoolProvider[]
   status: MetricoolPost['status']
   draft: boolean
+  autoPublish: boolean
+  isAiGenerated: boolean
   media?: string[]
 }
 
@@ -287,6 +289,8 @@ const DEMO_DRAFTS: DemoDraft[] = [
       providers: [{ network: 'instagram', postType: 'Reel' }],
       status: 'Geplant',
       draft: false,
+      autoPublish: true,
+      isAiGenerated: true,
     },
     {
       day: 7,
@@ -294,8 +298,10 @@ const DEMO_DRAFTS: DemoDraft[] = [
       id: 'demo-ig-story',
       text: 'Heute in der Werkstatt: die Griffe für die Küche sind aus dem Messingbad.',
       providers: [{ network: 'instagram', postType: 'Story' }],
-      status: 'Entwurf',
+      status: 'Zur Freigabe',
       draft: true,
+      autoPublish: false,
+      isAiGenerated: false,
     },
     {
       day: 11,
@@ -305,6 +311,8 @@ const DEMO_DRAFTS: DemoDraft[] = [
       providers: [{ network: 'facebook', postType: 'Beitrag' }],
       status: 'Geplant',
       draft: false,
+      autoPublish: true,
+      isAiGenerated: false,
     },
     {
       day: 16,
@@ -314,6 +322,8 @@ const DEMO_DRAFTS: DemoDraft[] = [
       providers: [{ network: 'linkedin', postType: 'Beitrag' }],
       status: 'Zur Freigabe',
       draft: false,
+      autoPublish: false,
+      isAiGenerated: true,
     },
     {
       day: 21,
@@ -326,6 +336,8 @@ const DEMO_DRAFTS: DemoDraft[] = [
       ],
       status: 'Geplant',
       draft: false,
+      autoPublish: true,
+      isAiGenerated: false,
       media: ['/demo-beitrag.svg'],
     },
     {
@@ -336,6 +348,8 @@ const DEMO_DRAFTS: DemoDraft[] = [
       providers: [{ network: 'linkedin', postType: 'Beitrag' }],
       status: 'Geplant',
       draft: false,
+      autoPublish: false,
+      isAiGenerated: false,
     },
 ]
 
@@ -365,6 +379,8 @@ export function getDemoCalendarPosts(month: string): MetricoolPost[] {
         draft: item.draft,
         status: item.status,
         tags: ['Demo'],
+        autoPublish: item.autoPublish,
+        isAiGenerated: item.isAiGenerated,
       },
     ]
   })
@@ -382,6 +398,8 @@ function currentWeekDrafts(month: string): DemoDraft[] {
       providers: [{ network: 'instagram', postType: 'Reel' }],
       status: 'Geplant',
       draft: false,
+      autoPublish: true,
+      isAiGenerated: false,
       media: ['/demo-beitrag.svg'],
     },
     {
@@ -392,6 +410,8 @@ function currentWeekDrafts(month: string): DemoDraft[] {
       providers: [{ network: 'facebook', postType: 'Beitrag' }],
       status: 'Zur Freigabe',
       draft: false,
+      autoPublish: false,
+      isAiGenerated: false,
     },
   ]
   return picks.flatMap((pick, index) => {
