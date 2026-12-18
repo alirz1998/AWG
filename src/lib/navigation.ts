@@ -5,9 +5,22 @@ export type NavItem = {
   href: string
   description: string
   group?: string
+  post?: {
+    action: string
+    fields: Record<string, string>
+  }
 }
 
 export const STAFF_NAV_ITEMS: NavItem[] = [
+  {
+    label: 'Als Kunde ansehen',
+    href: '/admin/als-kunde',
+    description: 'Die Kunden-Ansicht öffnen: Demo-Kunde oder eine echte Firma nur zum Lesen',
+    post: {
+      action: '/api/admin/view-as',
+      fields: { action: 'start', target: 'demo' },
+    },
+  },
   {
     label: 'Kunde hinzufügen',
     href: '/admin/kunden/neu',
@@ -81,6 +94,11 @@ export function getClientNavItems(projectId: string, serviceType: string): NavIt
       label: 'Projektübersicht ansehen',
       href: `/projekt?project=${projectId}`,
       description: 'Zugangsdaten, Dokumente, Links und Antworten des Projekts ansehen',
+    },
+    {
+      label: 'Projektdetail ansehen',
+      href: `/projekt/${projectId}`,
+      description: 'Status, Meilensteine, Dokumente und Termine des Projekts ansehen',
     },
     {
       label: 'Zugangsdaten ansehen',
