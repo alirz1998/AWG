@@ -24,13 +24,35 @@ export type ApprovalFilter = 'alle' | 'needs' | 'approved' | 'changes'
 
 export type ReviewKind = 'needs' | 'approved' | 'changes' | 'rejected'
 
-export function approvalGroup(approval: ContentApproval | undefined): Exclude<ApprovalFilter, 'alle'> {
+/** Entwurf und „Zur Freigabe“ brauchen eine Kundenentscheidung. Eingeplante und veröffentlichte Beiträge nicht. */
+export function postNeedsClientApproval(post: Pick<MetricoolPost, 'draft' | 'status'>): boolean {
+  return post.draft || post.status === 'Zur Freigabe' || post.status === 'Entwurf'
+}
+
+export function approvalGroup(
+  approval: ContentApproval | undefined,
+  post?: Pick<MetricoolPost, 'draft' | 'status'>,
+): Exclude<ApprovalFilter, 'alle'> {
+  // Metricool-Status PENDING/PUBLISHED ist schon eingeplant bzw. live und zählt als freigegeben.
+  if (post && !postNeedsClientApproval(post)) return 'approved'
   if (approval?.status === 'approved') return 'approved'
   if (approval?.status === 'changes_requested' || approval?.status === 'rejected') return 'changes'
   return 'needs'
 }
 
-export function reviewPresentation(approval: ContentApproval | undefined): {
+const APPROVED_REVIEW = {
+  kind: 'approved' as const,
+  label: 'Freigegeben',
+  short: 'Frei',
+  bar: 'border-l-emerald-300/80',
+  dot: 'bg-emerald-300',
+  pill: 'bg-emerald-300/15 text-emerald-50',
+}
+
+export function reviewPresentation(
+  approval: ContentApproval | undefined,
+  post?: Pick<MetricoolPost, 'draft' | 'status'>,
+): {
   kind: ReviewKind
   label: string
   short: string
@@ -38,16 +60,8 @@ export function reviewPresentation(approval: ContentApproval | undefined): {
   dot: string
   pill: string
 } {
-  if (approval?.status === 'approved') {
-    return {
-      kind: 'approved',
-      label: 'Freigegeben',
-      short: 'Frei',
-      bar: 'border-l-emerald-300/80',
-      dot: 'bg-emerald-300',
-      pill: 'bg-emerald-300/15 text-emerald-50',
-    }
-  }
+  if (post && !postNeedsClientApproval(post)) return APPROVED_REVIEW
+  if (approval?.status === 'approved') return APPROVED_REVIEW
   if (approval?.status === 'rejected') {
     return {
       kind: 'rejected',
@@ -162,7 +176,7 @@ export function filterPosts(
   return posts.filter((post) => {
     if (channel !== 'alle' && !post.networks.includes(channel)) return false
     if (status !== 'alle' && post.status !== status) return false
-    if (approval !== 'alle' && approvalGroup(approvals[postApprovalKey(post)]) !== approval) return false
+    if (approval !== 'alle' && approvalGroup(approvals[postApprovalKey(post)], post) !== approval) return false
     return true
   })
 }

@@ -116,17 +116,6 @@ const BRAND_NETWORK_FIELDS: Record<string, string> = {
 }
 
 const LIST_KEYS = ['data', 'posts', 'items', 'result', 'profiles', 'brands', 'content', 'results']
-const MEDIA_KEYS = [
-  'media',
-  'medias',
-  'images',
-  'image',
-  'pictures',
-  'files',
-  'attachments',
-  'thumbnailUrl',
-  'videoThumbnailUrl',
-]
 const VIDEO_EXT = /\.(mp4|webm|mov|m4v|ogg)(\?|$)/i
 const BLOG_ID = /^[A-Za-z0-9]{1,64}$/
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -453,22 +442,42 @@ function labelPostType(value: string): string {
   return labels[token] ?? value.trim()
 }
 
+const SCHEDULED_STATUS = /^(PENDING|SCHEDULED|QUEUED|PROGRAMMED|PLANNED|GEPLANT|EINGEPLANT)$/
+const PUBLISHED_STATUS = /^(PUBLISHED|PUBLISHING|SENT|POSTED|LIVE|VEROEFFENTLICHT|VERÖFFENTLICHT)$/
+
 function readStatus(raw: Record<string, unknown>): { draft: boolean; status: MetricoolPostStatus } {
   const joined = collectStatusText(raw)
+  const tokens = statusTokens(joined)
   const draftFlag = raw.draft === true || raw.draft === 'true' || raw.draft === 1
   const draftText = /draft|entwurf/i.test(joined)
-  const reviewText =
-    /approval|review|pending_approval|pending approval|in_review|freigabe|awaiting/i.test(joined) &&
-    !/approved|published|rejected/i.test(joined)
-  const reviewFlag =
-    draftFlag ||
+  // Nur echte Freigabe-Signale. Das Wort PENDING allein ist bei Metricool „eingeplant“, nicht „zur Freigabe“.
+  const approvalSignal =
     raw.inReview === true ||
     raw.pendingApproval === true ||
     raw.forApproval === true ||
-    reviewText
+    /pending[_\s-]*approval|in[_\s-]*review|for[_\s-]*approval|needs[_\s-]*approval|freigabe|awaiting[_\s-]*approval/i.test(
+      joined,
+    )
+  const published = tokens.some((token) => PUBLISHED_STATUS.test(token))
+  const scheduled = tokens.some((token) => SCHEDULED_STATUS.test(token))
+  if ((published || scheduled) && !draftFlag && !approvalSignal) {
+    return { draft: false, status: 'Geplant' }
+  }
+  const reviewText =
+    /approval|review|pending_approval|pending approval|in_review|freigabe|awaiting/i.test(joined) &&
+    !/approved|published|rejected/i.test(joined)
+  const reviewFlag = draftFlag || approvalSignal || reviewText
   if (reviewFlag) return { draft: draftFlag || draftText, status: 'Zur Freigabe' }
   if (draftText) return { draft: true, status: 'Entwurf' }
   return { draft: false, status: 'Geplant' }
+}
+
+function statusTokens(joined: string): string[] {
+  return joined
+    .toUpperCase()
+    .split(/[^A-Z0-9_ÄÖÜ]+/)
+    .map((token) => token.replace(/^_+|_+$/g, ''))
+    .filter(Boolean)
 }
 
 function collectStatusText(raw: Record<string, unknown>): string {
@@ -553,14 +562,29 @@ function readTags(raw: Record<string, unknown>): string[] {
   return [...new Set(tags)].slice(0, 20)
 }
 
+const MEDIA_LIST_KEYS = ['media', 'medias', 'images', 'image', 'pictures', 'files', 'attachments', 'carousel', 'album']
+const MEDIA_URL_KEYS = ['url', 'src', 'href', 'mediaUrl']
+const MEDIA_FALLBACK_KEYS = ['previewUrl', 'thumbnail', 'thumbnailUrl']
+
 function readMedia(raw: Record<string, unknown>): string[] {
   const urls: string[] = []
-  for (const key of MEDIA_KEYS) pushMedia(urls, raw[key])
+  collectMedia(urls, raw)
+  for (const group of Object.values(DATA_KEYS)) {
+    const data = raw[group]
+    if (isRecord(data)) collectMedia(urls, data)
+  }
+  if (urls.length === 0) {
+    for (const key of ['thumbnailUrl', 'videoThumbnailUrl']) pushMedia(urls, raw[key])
+  }
   return [...new Set(urls)].slice(0, 12)
 }
 
+function collectMedia(urls: string[], source: Record<string, unknown>) {
+  for (const key of MEDIA_LIST_KEYS) pushMedia(urls, source[key])
+}
+
 function pushMedia(urls: string[], value: unknown, depth = 0) {
-  if (depth > 3) return
+  if (depth > 4) return
   const direct = httpsUrl(value)
   if (direct) {
     urls.push(direct)
@@ -571,10 +595,19 @@ function pushMedia(urls: string[], value: unknown, depth = 0) {
     return
   }
   if (!isRecord(value)) return
-  for (const key of ['url', 'src', 'href', 'mediaUrl', 'previewUrl', 'thumbnail', 'thumbnailUrl']) {
-    const url = httpsUrl(value[key])
-    if (url) urls.push(url)
+  const primary = firstHttps(value, MEDIA_URL_KEYS) ?? firstHttps(value, MEDIA_FALLBACK_KEYS)
+  if (primary) urls.push(primary)
+  for (const key of ['children', 'media', 'medias', 'images', 'carousel', 'album']) {
+    if (key in value) pushMedia(urls, value[key], depth + 1)
   }
+}
+
+function firstHttps(source: Record<string, unknown>, keys: string[]): string | null {
+  for (const key of keys) {
+    const url = httpsUrl(source[key])
+    if (url) return url
+  }
+  return null
 }
 
 function readBrandNetworks(raw: Record<string, unknown>): string[] {

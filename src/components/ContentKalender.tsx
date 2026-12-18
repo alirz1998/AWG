@@ -39,6 +39,7 @@ import {
   channelsIn,
   filterPosts,
   postFormat,
+  postNeedsClientApproval,
   publishText,
   reviewPresentation,
   seedDemoApprovals,
@@ -415,7 +416,6 @@ function CalendarBody({
           week={week}
           ansicht={ansicht}
           href={href}
-          demo={payload.demo}
           channels={channels}
           statuses={statuses}
           channel={channel}
@@ -453,7 +453,6 @@ function Toolbar({
   week,
   ansicht,
   href,
-  demo,
   channels,
   statuses,
   channel,
@@ -467,7 +466,6 @@ function Toolbar({
   week: string | null
   ansicht: CalendarAnsicht
   href: (patch: HrefPatch) => string
-  demo: boolean
   channels: string[]
   statuses: MetricoolPostStatus[]
   channel: string
@@ -526,15 +524,6 @@ function Toolbar({
             Liste
           </AnsichtLink>
         </div>
-        {demo ? null : (
-          <Link
-            href={href({ refresh: true })}
-            prefetch={false}
-            className="inline-flex min-h-11 items-center rounded-full bg-[var(--field)] px-3 text-sm font-medium transition active:scale-95"
-          >
-            Aktualisieren
-          </Link>
-        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2" aria-label="Freigabe">
@@ -550,12 +539,6 @@ function Toolbar({
           onClick={() => onApproval(approval === 'approved' ? 'alle' : 'approved')}
         >
           Freigegeben
-        </FilterChip>
-        <FilterChip
-          pressed={approval === 'changes'}
-          onClick={() => onApproval(approval === 'changes' ? 'alle' : 'changes')}
-        >
-          Änderung
         </FilterChip>
       </div>
 
@@ -858,7 +841,7 @@ function VisualCard({
 }) {
   const { approvals } = useApprovals()
   const approval = approvals[postApprovalKey(post)]
-  const review = reviewPresentation(approval)
+  const review = reviewPresentation(approval, post)
   const format = postFormat(post)
   const time = formatViennaTime(post.dateTime)
   const caption = post.text.trim()
@@ -1048,21 +1031,49 @@ function DetailDrawer({
 }) {
   const titleId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const post = state.kind === 'post' ? state.post : null
 
   useEffect(() => {
     closeRef.current?.focus()
+    scrollRef.current?.scrollTo({ top: 0 })
     function onKey(event: KeyboardEvent) {
       if (event.key === 'Escape') onClose()
     }
     document.addEventListener('keydown', onKey)
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = previous
-    }
+    return () => document.removeEventListener('keydown', onKey)
   }, [onClose, state])
+
+  useEffect(() => {
+    const scrollY = window.scrollY
+    const { body, documentElement: html } = document
+    const previous = {
+      position: body.style.position,
+      top: body.style.top,
+      left: body.style.left,
+      right: body.style.right,
+      width: body.style.width,
+      overflow: body.style.overflow,
+      htmlOverflow: html.style.overflow,
+    }
+    body.style.position = 'fixed'
+    body.style.top = `-${scrollY}px`
+    body.style.left = '0'
+    body.style.right = '0'
+    body.style.width = '100%'
+    body.style.overflow = 'hidden'
+    html.style.overflow = 'hidden'
+    return () => {
+      body.style.position = previous.position
+      body.style.top = previous.top
+      body.style.left = previous.left
+      body.style.right = previous.right
+      body.style.width = previous.width
+      body.style.overflow = previous.overflow
+      html.style.overflow = previous.htmlOverflow
+      window.scrollTo(0, scrollY)
+    }
+  }, [])
 
   const title =
     state.kind === 'day'
@@ -1070,15 +1081,15 @@ function DetailDrawer({
       : formatCalendarDay(viennaDateKey(state.post.dateTime))
 
   return createPortal(
-    <div className="fixed inset-0 z-[80]">
+    <div className="fixed inset-x-0 top-0 z-[80] h-dvh max-h-dvh overscroll-none">
       <button type="button" aria-label="Schließen" className="absolute inset-0 bg-black/55" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="absolute inset-x-0 bottom-0 flex max-h-[92vh] flex-col overflow-hidden rounded-t-3xl bg-[#6f6c5a] shadow-2xl md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:w-[28rem] md:rounded-none md:border-l md:border-white/10"
+        className="absolute inset-x-0 bottom-0 flex h-[min(92dvh,calc(100%-env(safe-area-inset-top,0px)))] max-h-[calc(100%-env(safe-area-inset-top,0px))] min-h-0 flex-col overflow-hidden rounded-t-3xl bg-[#6f6c5a] pb-[env(safe-area-inset-bottom,0px)] shadow-2xl md:inset-y-0 md:left-auto md:right-0 md:h-full md:max-h-none md:w-[28rem] md:rounded-none md:border-l md:border-white/10 md:pb-0"
       >
-        <div className="flex items-start justify-between gap-3 px-4 pb-2 pt-4 sm:px-5">
+        <div className="flex shrink-0 items-start justify-between gap-3 px-4 pb-2 pt-4 sm:px-5">
           <div className="min-w-0">
             <p id={titleId} className="text-base font-medium">
               {title}
@@ -1097,12 +1108,16 @@ function DetailDrawer({
             ref={closeRef}
             type="button"
             onClick={onClose}
-            className="rounded-full bg-black/25 px-3 py-1.5 text-sm transition active:scale-95"
+            className="relative z-10 shrink-0 rounded-full bg-black/25 px-3 py-1.5 text-sm transition active:scale-95"
           >
             Schließen
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 sm:px-5">
+        <div
+          ref={scrollRef}
+          data-drawer-scroll
+          className="h-0 min-h-0 flex-1 basis-0 overflow-y-auto overscroll-y-contain px-4 pb-[max(2rem,env(safe-area-inset-bottom,0px))] sm:px-5"
+        >
           {state.kind === 'day' ? (
             <ul className="space-y-2">
               {state.posts.map((item) => (
@@ -1141,7 +1156,7 @@ function PostDetail({ post, onBack }: { post: MetricoolPost; onBack: (() => void
           ← Alle Beiträge des Tages
         </button>
       ) : null}
-      <HeroMedia post={post} image={image} video={video ?? null} />
+      <PostMedia post={post} image={image} video={video ?? null} />
       <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed">{post.text.trim() || 'Ohne Text'}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <MetaPill>{publishText(post)}</MetaPill>
@@ -1178,7 +1193,8 @@ function MetaPill({ children, tone = 'neutral' }: { children: string; tone?: 'ne
 function ApprovalPanel({ post }: { post: MetricoolPost }) {
   const { approvals, demo, save } = useApprovals()
   const approval = approvals[postApprovalKey(post)]
-  const review = reviewPresentation(approval)
+  const needsApproval = postNeedsClientApproval(post)
+  const review = needsApproval ? reviewPresentation(approval, post) : null
   const approvalKey = `${post.id}:${approval?.status ?? ''}:${approval?.updatedAt ?? ''}:${approval?.comment ?? ''}`
   const [seenApproval, setSeenApproval] = useState(approvalKey)
   const [note, setNote] = useState(approval?.comment ?? '')
@@ -1220,44 +1236,54 @@ function ApprovalPanel({ post }: { post: MetricoolPost }) {
   }
 
   return (
-    <section className="mt-5 rounded-2xl bg-black/20 p-3" aria-label="Freigabe und Notizen">
-      <h3 className="text-sm font-medium">Freigabe & Notizen</h3>
-      <p className="mt-2">
-        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${review.pill}`}>
-          <span className={`h-1.5 w-1.5 rounded-full ${review.dot}`} aria-hidden="true" />
-          {review.label}
-        </span>
-      </p>
-      {approval ? (
+    <section className="mt-5 rounded-2xl bg-black/20 p-3" aria-label={needsApproval ? 'Freigabe und Notizen' : 'Notizen'}>
+      <h3 className="text-sm font-medium">{needsApproval ? 'Freigabe & Notizen' : 'Notizen'}</h3>
+      {needsApproval && review ? (
+        <p className="mt-2">
+          <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${review.pill}`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${review.dot}`} aria-hidden="true" />
+            {review.label}
+          </span>
+        </p>
+      ) : null}
+      {needsApproval ? (
+        approval ? (
+          <p className="mt-2 text-xs text-white/70">
+            {[approval.updatedByName, formatApprovalTime(approval.updatedAt)].filter(Boolean).join(' · ')}
+          </p>
+        ) : (
+          <p className="mt-2 text-xs text-white/55">Noch keine Reaktion.</p>
+        )
+      ) : approval?.comment ? (
         <p className="mt-2 text-xs text-white/70">
           {[approval.updatedByName, formatApprovalTime(approval.updatedAt)].filter(Boolean).join(' · ')}
         </p>
-      ) : (
-        <p className="mt-2 text-xs text-white/55">Noch keine Reaktion.</p>
-      )}
+      ) : null}
       {approval?.comment ? <p className="mt-2 whitespace-pre-wrap text-sm text-white/85">{approval.comment}</p> : null}
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={saving !== null}
-          onClick={() => commit('approve')}
-          className="inline-flex min-h-11 items-center rounded-full bg-emerald-500 px-4 text-sm font-medium text-white transition active:scale-95 disabled:opacity-60"
-        >
-          {saving === 'approve' ? 'Speichert…' : 'Freigeben'}
-        </button>
-        <button
-          type="button"
-          disabled={saving !== null}
-          onClick={() => {
-            setRejecting(true)
-            noteRef.current?.focus()
-          }}
-          className="inline-flex min-h-11 items-center rounded-full bg-rose-500 px-4 text-sm font-medium text-white transition active:scale-95 disabled:opacity-60"
-        >
-          Ablehnen
-        </button>
-      </div>
-      {rejecting ? (
+      {needsApproval ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={saving !== null}
+            onClick={() => commit('approve')}
+            className="inline-flex min-h-11 items-center rounded-full bg-emerald-500 px-4 text-sm font-medium text-white transition active:scale-95 disabled:opacity-60"
+          >
+            {saving === 'approve' ? 'Speichert…' : 'Freigeben'}
+          </button>
+          <button
+            type="button"
+            disabled={saving !== null}
+            onClick={() => {
+              setRejecting(true)
+              noteRef.current?.focus()
+            }}
+            className="inline-flex min-h-11 items-center rounded-full bg-rose-500 px-4 text-sm font-medium text-white transition active:scale-95 disabled:opacity-60"
+          >
+            Ablehnen
+          </button>
+        </div>
+      ) : null}
+      {needsApproval && rejecting ? (
         <p className="mt-2 text-xs leading-relaxed text-amber-50/90">
           Optionaler Hinweis. Mit Text wird eine Änderung angefragt, ohne Text wird der Beitrag abgelehnt.
         </p>
@@ -1276,7 +1302,7 @@ function ApprovalPanel({ post }: { post: MetricoolPost }) {
         className="mt-1 w-full resize-y rounded-xl border border-white/10 bg-black/25 px-3 py-2 text-sm text-white outline-none placeholder:text-white/35"
       />
       <div className="mt-2 flex flex-wrap gap-2">
-        {rejecting ? (
+        {needsApproval && rejecting ? (
           <button
             type="button"
             disabled={saving !== null}
@@ -1294,7 +1320,7 @@ function ApprovalPanel({ post }: { post: MetricoolPost }) {
         >
           {saving === 'note' ? 'Speichert…' : 'Notiz speichern'}
         </button>
-        {decided ? (
+        {needsApproval && decided ? (
           <button
             type="button"
             disabled={saving !== null}
@@ -1315,6 +1341,129 @@ function ApprovalPanel({ post }: { post: MetricoolPost }) {
   )
 }
 
+function PostMedia({
+  post,
+  image,
+  video,
+}: {
+  post: MetricoolPost
+  image: string | null
+  video: string | null
+}) {
+  if (post.media.length > 1) return <MediaGallery media={post.media} />
+  return <HeroMedia post={post} image={image} video={video} />
+}
+
+function MediaGallery({ media }: { media: string[] }) {
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const [index, setIndex] = useState(0)
+  const count = media.length
+
+  function readIndex(el: HTMLDivElement) {
+    const width = el.clientWidth
+    if (width <= 0) return 0
+    return Math.max(0, Math.min(count - 1, Math.round(el.scrollLeft / width)))
+  }
+
+  function scrollToIndex(next: number) {
+    const el = scrollerRef.current
+    if (!el || el.clientWidth <= 0) return
+    const clamped = Math.max(0, Math.min(count - 1, next))
+    el.scrollTo({ left: clamped * el.clientWidth, behavior: 'smooth' })
+    setIndex(clamped)
+  }
+
+  return (
+    <div className="relative">
+      <div
+        ref={scrollerRef}
+        data-media-gallery
+        role="region"
+        aria-roledescription="Karussell"
+        aria-label={`Bild ${index + 1} von ${count}`}
+        onScroll={(event) => {
+          const next = readIndex(event.currentTarget)
+          setIndex((current) => (current === next ? current : next))
+        }}
+        className="flex w-full snap-x snap-mandatory touch-pan-x overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {media.map((url, slide) => (
+          <div key={`${slide}:${url}`} className="w-full min-w-0 max-w-full shrink-0 grow-0 basis-full snap-start overflow-hidden">
+            <GallerySlide url={url} />
+          </div>
+        ))}
+      </div>
+      <span className="pointer-events-none absolute right-2.5 top-2.5 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-medium tabular-nums text-white">
+        {index + 1} / {count}
+      </span>
+      <span className="sr-only" aria-live="polite">
+        {`Bild ${index + 1} von ${count}`}
+      </span>
+      <GalleryButton label="Vorheriges Bild" className="left-2" disabled={index === 0} onClick={() => scrollToIndex(index - 1)}>
+        ‹
+      </GalleryButton>
+      <GalleryButton label="Nächstes Bild" className="right-2" disabled={index === count - 1} onClick={() => scrollToIndex(index + 1)}>
+        ›
+      </GalleryButton>
+    </div>
+  )
+}
+
+function GalleryButton({
+  label,
+  className,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string
+  className: string
+  disabled: boolean
+  onClick: () => void
+  children: string
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={`absolute top-1/2 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-lg text-white transition hover:bg-black/60 disabled:opacity-30 md:flex ${className}`}
+    >
+      {children}
+    </button>
+  )
+}
+
+function GallerySlide({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) {
+    return <div className="flex aspect-[4/5] max-h-[45dvh] w-full items-center justify-center bg-[#3a3830] text-white/35 md:max-h-[70vh]" />
+  }
+  if (isVideoUrl(url)) {
+    return (
+      <video
+        controls
+        preload="metadata"
+        src={url}
+        className="aspect-[4/5] max-h-[45dvh] w-full max-w-full bg-black object-cover md:max-h-[70vh]"
+        onError={() => setFailed(true)}
+      />
+    )
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={url}
+      alt=""
+      draggable={false}
+      referrerPolicy="no-referrer"
+      className="aspect-[4/5] max-h-[45dvh] w-full max-w-full object-cover md:max-h-[70vh]"
+      onError={() => setFailed(true)}
+    />
+  )
+}
+
 function HeroMedia({ post, image, video }: { post: MetricoolPost; image: string | null; video: string | null }) {
   const [failed, setFailed] = useState(false)
   const format = postFormat(post)
@@ -1325,7 +1474,7 @@ function HeroMedia({ post, image, video }: { post: MetricoolPost; image: string 
         src={image}
         alt=""
         referrerPolicy="no-referrer"
-        className="aspect-[4/5] max-h-[58vh] w-full rounded-2xl object-cover md:max-h-[70vh]"
+        className="aspect-[4/5] max-h-[45dvh] w-full rounded-2xl object-cover md:max-h-[70vh]"
         onError={() => setFailed(true)}
       />
     )
@@ -1336,7 +1485,7 @@ function HeroMedia({ post, image, video }: { post: MetricoolPost; image: string 
         controls
         preload="metadata"
         src={video}
-        className="aspect-[4/5] max-h-[58vh] w-full rounded-2xl bg-black object-cover md:max-h-[70vh]"
+        className="aspect-[4/5] max-h-[45dvh] w-full rounded-2xl bg-black object-cover md:max-h-[70vh]"
         onError={() => setFailed(true)}
       />
     )
