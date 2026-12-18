@@ -33,6 +33,12 @@ export const STAFF_NAV_ITEMS: NavItem[] = [
     group: 'Kunden & Projekte',
   },
   {
+    label: 'Marketinganalyse-Leads',
+    href: '/admin/leads',
+    description: 'Anfragen aus der kostenlosen Marketinganalyse ansehen und nachverfolgen',
+    group: 'Kunden & Projekte',
+  },
+  {
     label: 'Projekte ansehen',
     href: '/admin/projekte',
     description: 'Liste aller Projekte ansehen oder bearbeiten',
