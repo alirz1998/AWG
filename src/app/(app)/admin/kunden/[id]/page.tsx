@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { SERVICE_LABELS, PROJECT_STATUS_LABELS } from '@/lib/labels'
 import KundennummerEditor from '@/components/KundennummerEditor'
 import DeleteCompanyButton from '@/components/DeleteCompanyButton'
+import ViewAsStartForm from '@/components/ViewAsStartForm'
+import { userIsAwgStaff } from '@/lib/view-as-server'
 
 export default async function AdminKundeDetailPage({
   params,
@@ -28,6 +30,8 @@ export default async function AdminKundeDetailPage({
     notFound()
   }
 
+  const isStaff = await userIsAwgStaff(supabase, user.id)
+
   const { data: projects } = await supabase
     .from('projects')
     .select('id, service_type, status')
@@ -44,9 +48,14 @@ export default async function AdminKundeDetailPage({
         <DeleteCompanyButton companyId={company.id} companyName={company.name} />
       </div>
       {company.branche && <p className="mb-1 text-sm text-white/60">{company.branche}</p>}
-      <div className="mb-6">
+      <div className="mb-4">
         <KundennummerEditor companyId={company.id} initialValue={company.kundennummer} />
       </div>
+      {isStaff && (
+        <div className="mb-6">
+          <ViewAsStartForm target="company" companyId={company.id} />
+        </div>
+      )}
 
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-medium">Projekte</h2>

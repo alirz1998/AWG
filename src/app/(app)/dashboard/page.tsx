@@ -21,6 +21,8 @@ import { SERVICE_LABELS } from '@/lib/labels'
 import { QUESTIONNAIRE_QUESTIONS, countAnsweredFromRows } from '@/lib/questionnaire'
 import { hasDeadlines, hasCalendar } from '@/lib/project-features'
 import { getUpcomingEvents, countEventsWithinDays } from '@/lib/calendar-overview'
+import { getDemoSnapshot } from '@/lib/demo-customer'
+import { getActiveViewAs } from '@/lib/view-as-server'
 
 export default async function DashboardPage({
   searchParams,
@@ -35,17 +37,22 @@ export default async function DashboardPage({
     redirect('/login')
   }
 
-  const { data: roles } = await supabase
-    .from('user_project_roles')
-    .select('role, project_id, projects(id, service_type, status, companies(name, kundennummer))')
+  const viewAs = await getActiveViewAs(supabase)
 
-  // AWG-Staff hat keine eigenen Kundenprojekte -> eigene Ansicht
-  const isStaff = roles?.some((r) => r.role === 'awg_admin' || r.role === 'awg_team')
+  const { data: roles } = viewAs
+    ? { data: null }
+    : await supabase
+        .from('user_project_roles')
+        .select('role, project_id, projects(id, service_type, status, companies(name, kundennummer))')
+
+  // AWG-Staff hat keine eigenen Kundenprojekte -> eigene Ansicht.
+  // Im Vorschaumodus sieht dieselbe Person stattdessen die Kunden-Oberfläche.
+  const isStaff = !viewAs && roles?.some((r) => r.role === 'awg_admin' || r.role === 'awg_team')
   // Buchhaltung sieht keine Kundendaten, nur die Rechnungen -> direkt dorthin
-  const isBuchhaltung = !isStaff && roles?.some((r) => r.role === 'buchhaltung')
+  const isBuchhaltung = !viewAs && !isStaff && roles?.some((r) => r.role === 'buchhaltung')
 
   const vorname = user.user_metadata?.vorname as string | undefined
-  const displayName = vorname || user.email
+  const displayName = viewAs?.mode === 'demo' ? 'Lena' : vorname || user.email
 
   if (isStaff) {
     const [
@@ -133,13 +140,25 @@ export default async function DashboardPage({
     redirect('/admin/buchhaltung')
   }
 
-  const projectRoles = (roles ?? []).filter((r) => r.project_id)
+  const projectRoles = viewAs
+    ? viewAs.projects.map((project) => ({
+        project_id: project.id,
+        projects: {
+          id: project.id,
+          service_type: project.service_type,
+          status: project.status,
+          companies: { name: project.companyName, kundennummer: project.kundennummer },
+        },
+      }))
+    : (roles ?? []).filter((r) => r.project_id)
 
   if (projectRoles.length === 0) {
     return (
       <div className="mx-auto max-w-2xl p-8">
         <p className="text-sm text-white/70">
-          Dein Konto ist noch keinem Projekt zugewiesen. Bitte wende dich an dein AWG-Kontakt.
+          {viewAs
+            ? `${viewAs.companyName} hat noch kein Projekt. Die Kunden-Ansicht bleibt leer, bis ein Projekt angelegt ist.`
+            : 'Dein Konto ist noch keinem Projekt zugewiesen. Bitte wende dich an dein AWG-Kontakt.'}
         </p>
       </div>
     )
@@ -159,6 +178,7 @@ export default async function DashboardPage({
   const showsDeadlines = hasDeadlines(project.service_type)
   const showsCalendar = hasCalendar(project.service_type)
 
+  const demoSnapshot = viewAs?.mode === 'demo' ? getDemoSnapshot(project.id) : null
   const [
     { count: docsCount },
     { count: linksCount },
@@ -166,36 +186,45 @@ export default async function DashboardPage({
     { data: answerRows },
     { data: nextDeadline },
     { data: nextEntry },
-  ] = await Promise.all([
-    supabase.from('documents').select('*', { count: 'exact', head: true }).eq('project_id', project.id),
-    supabase.from('links').select('*', { count: 'exact', head: true }).eq('project_id', project.id),
-    supabase.rpc('get_credentials', { p_project_id: project.id }).then(({ data, error }) => ({
-      count: error ? 0 : (data as unknown[] | null)?.length ?? 0,
-    })),
-    supabase.from('questionnaire_responses').select('question_key, answer').eq('project_id', project.id),
-    showsDeadlines
-      ? supabase
-          .from('deadlines')
-          .select('title, due_date')
-          .eq('project_id', project.id)
-          .gte('due_date', new Date().toISOString().slice(0, 10))
-          .order('due_date', { ascending: true })
-          .limit(1)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
-    showsCalendar
-      ? supabase
-          .from('calendar_entries')
-          .select('title, scheduled_at')
-          .eq('project_id', project.id)
-          .gte('scheduled_at', new Date().toISOString())
-          .order('scheduled_at', { ascending: true })
-          .limit(1)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
-  ])
+  ] = demoSnapshot
+    ? [
+        { count: demoSnapshot.docsCount },
+        { count: demoSnapshot.linksCount },
+        { count: demoSnapshot.credentialsCount },
+        { data: null },
+        { data: demoSnapshot.nextDeadline },
+        { data: demoSnapshot.nextEntry },
+      ]
+    : await Promise.all([
+        supabase.from('documents').select('*', { count: 'exact', head: true }).eq('project_id', project.id),
+        supabase.from('links').select('*', { count: 'exact', head: true }).eq('project_id', project.id),
+        supabase.rpc('get_credentials', { p_project_id: project.id }).then(({ data, error }) => ({
+          count: error ? 0 : (data as unknown[] | null)?.length ?? 0,
+        })),
+        supabase.from('questionnaire_responses').select('question_key, answer').eq('project_id', project.id),
+        showsDeadlines
+          ? supabase
+              .from('deadlines')
+              .select('title, due_date')
+              .eq('project_id', project.id)
+              .gte('due_date', new Date().toISOString().slice(0, 10))
+              .order('due_date', { ascending: true })
+              .limit(1)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+        showsCalendar
+          ? supabase
+              .from('calendar_entries')
+              .select('title, scheduled_at')
+              .eq('project_id', project.id)
+              .gte('scheduled_at', new Date().toISOString())
+              .order('scheduled_at', { ascending: true })
+              .limit(1)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+      ])
 
-  const answeredCount = countAnsweredFromRows(answerRows)
+  const answeredCount = demoSnapshot ? demoSnapshot.answeredCount : countAnsweredFromRows(answerRows)
   const totalQuestions = QUESTIONNAIRE_QUESTIONS.length
 
   return (
@@ -209,8 +238,11 @@ export default async function DashboardPage({
       <p className="text-center text-sm text-white/70">
         {SERVICE_LABELS[project.service_type] ?? project.service_type}
       </p>
-      <Link href="/profil" className="mb-6 block text-center text-xs text-white/50 underline">
+      <Link href="/profil" className="block text-center text-xs text-white/50 underline">
         Profil bearbeiten
+      </Link>
+      <Link href={`/projekt/${project.id}`} className="mb-6 mt-2 block text-center text-sm text-white/70 underline">
+        Projekt im Detail ansehen
       </Link>
 
       {projectRoles.length > 1 && (
