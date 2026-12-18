@@ -9,6 +9,11 @@ export type NavItem = {
 
 export const STAFF_NAV_ITEMS: NavItem[] = [
   {
+    label: 'Übersicht',
+    href: '/dashboard',
+    description: 'Startseite mit Kunden, Projekten und anstehenden Terminen',
+  },
+  {
     label: 'Content-Kalender',
     href: '/content-kalender',
     description:
@@ -84,6 +89,16 @@ export const STAFF_NAV_ITEMS: NavItem[] = [
 export function getClientNavItems(projectId: string, serviceType: string, companyId?: string): NavItem[] {
   const items: NavItem[] = [
     {
+      label: 'Übersicht',
+      href: `/dashboard?project=${projectId}`,
+      description: 'Die Projektübersicht mit Status, Terminen und Unterlagen',
+    },
+    {
+      label: 'Content-Kalender',
+      href: companyId ? `/content-kalender?companyId=${companyId}` : '/content-kalender',
+      description: 'Geplante Social-Media-Beiträge in Monat, Woche und Liste ansehen',
+    },
+    {
       label: 'Zielgruppenanalyse ausfüllen',
       href: `/fragebogen?project=${projectId}`,
       description: 'Den Fragebogen zur Zielgruppenanalyse ausfüllen oder bearbeiten',
@@ -112,11 +127,6 @@ export function getClientNavItems(projectId: string, serviceType: string, compan
       label: 'Kalender abonnieren',
       href: '/kalender-abo',
       description: 'Termine, Deadlines und Meetings für dein Projekt automatisch in deinem eigenen Kalender (z. B. Apple Kalender) anzeigen lassen',
-    },
-    {
-      label: 'Content-Kalender',
-      href: companyId ? `/content-kalender?companyId=${companyId}` : '/content-kalender',
-      description: 'Geplante Social-Media-Beiträge in Monat, Woche und Liste ansehen',
     },
   ]
 
