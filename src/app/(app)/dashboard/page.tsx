@@ -18,7 +18,7 @@ import {
 } from '@/components/icons'
 import { STAFF_NAV_ITEMS, getClientNavItems } from '@/lib/navigation'
 import { SERVICE_LABELS } from '@/lib/labels'
-import { QUESTIONNAIRE_QUESTIONS } from '@/lib/questionnaire'
+import { QUESTIONNAIRE_QUESTIONS, countAnsweredFromRows } from '@/lib/questionnaire'
 import { hasDeadlines, hasCalendar } from '@/lib/project-features'
 import { getUpcomingEvents, countEventsWithinDays } from '@/lib/calendar-overview'
 
@@ -172,7 +172,7 @@ export default async function DashboardPage({
     supabase.rpc('get_credentials', { p_project_id: project.id }).then(({ data, error }) => ({
       count: error ? 0 : (data as unknown[] | null)?.length ?? 0,
     })),
-    supabase.from('questionnaire_responses').select('question_key').eq('project_id', project.id),
+    supabase.from('questionnaire_responses').select('question_key, answer').eq('project_id', project.id),
     showsDeadlines
       ? supabase
           .from('deadlines')
@@ -195,7 +195,7 @@ export default async function DashboardPage({
       : Promise.resolve({ data: null }),
   ])
 
-  const answeredCount = answerRows?.length ?? 0
+  const answeredCount = countAnsweredFromRows(answerRows)
   const totalQuestions = QUESTIONNAIRE_QUESTIONS.length
 
   return (

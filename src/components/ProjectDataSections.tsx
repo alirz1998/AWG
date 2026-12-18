@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { Credential, DocumentWithLink, ProjectLink, Deadline, CalendarEntry, Meeting } from '@/lib/project-overview'
-import { QUESTIONNAIRE_QUESTIONS, type QuestionnaireAnswer } from '@/lib/questionnaire'
+import type { QuestionnaireAnswer } from '@/lib/questionnaire'
+import QuestionnaireAnswerList from '@/components/QuestionnaireAnswerList'
 import { hasDeadlines, hasCalendar } from '@/lib/project-features'
 import CredentialsList from '@/components/CredentialsList'
 import DocumentsList from '@/components/DocumentsList'
@@ -32,13 +33,6 @@ export default function ProjectDataSections({
   meetings: Meeting[]
   editable?: boolean
 }) {
-  const questionsBySection = QUESTIONNAIRE_QUESTIONS.reduce<Record<string, typeof QUESTIONNAIRE_QUESTIONS>>(
-    (acc, q) => {
-      ;(acc[q.sectionLabel] ??= []).push(q)
-      return acc
-    },
-    {}
-  )
   return (
     <div className="space-y-3">
       <details className="group rounded-3xl bg-[var(--card)] p-5">
@@ -71,29 +65,7 @@ export default function ProjectDataSections({
           >
             Zielgruppenanalyse bearbeiten
           </Link>
-          {Object.entries(questionsBySection).map(([sectionLabel, questions]) => (
-            <div key={sectionLabel}>
-              <h3 className="mb-2 text-sm font-medium text-white/70">{sectionLabel}</h3>
-              <ul className="space-y-2">
-                {questions.map((q) => {
-                  const answer = questionnaireAnswers[q.key]
-                  return (
-                    <li key={q.key} className="rounded-xl border border-white/10 bg-[var(--surface)] p-3 text-sm">
-                      <p className="font-medium">{q.label}</p>
-                      {answer?.choice ? (
-                        <>
-                          <p className="text-white/70">{answer.choice}</p>
-                          {answer.zusatz && <p className="text-white/60">{answer.zusatz}</p>}
-                        </>
-                      ) : (
-                        <p className="text-white/50">Noch nicht beantwortet.</p>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          ))}
+          <QuestionnaireAnswerList answers={questionnaireAnswers} />
         </div>
       </details>
 
