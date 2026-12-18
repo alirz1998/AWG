@@ -24,10 +24,16 @@ export type ContentCalendarPayload = {
   error: string | null
 }
 
-export type CalendarAnsicht = 'monat' | 'liste'
+export type CalendarAnsicht = 'monat' | 'woche' | 'liste'
+
+export function parseAnsicht(value: string | null | undefined): CalendarAnsicht {
+  if (value === 'woche' || value === 'liste') return value
+  return 'monat'
+}
 
 export function contentKalenderHref(options: {
   month?: string | null
+  week?: string | null
   companyId?: string | null
   ansicht?: CalendarAnsicht | null
   refresh?: boolean
@@ -35,8 +41,9 @@ export function contentKalenderHref(options: {
 }): string {
   const params = new URLSearchParams()
   if (options.month) params.set('month', options.month)
+  if (options.week) params.set('week', options.week)
   if (options.companyId) params.set('companyId', options.companyId)
-  if (options.ansicht === 'liste') params.set('ansicht', 'liste')
+  if (options.ansicht === 'liste' || options.ansicht === 'woche') params.set('ansicht', options.ansicht)
   if (options.refresh) params.set('refresh', '1')
   if (options.hinweis) params.set('hinweis', options.hinweis)
   const query = params.toString()

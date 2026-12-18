@@ -9,14 +9,19 @@ import {
   formatCalendarDay,
   formatMonthLabel,
   formatViennaTime,
+  formatWeekRange,
   isVideoUrl,
   networkMeta,
   previewImage,
   providerText,
+  shiftDateKey,
   shiftMonth,
   viennaDateKey,
+  viennaMondayKey,
   viennaMonthKey,
   viennaTodayKey,
+  weekDateKeys,
+  weekForMonth,
   type MetricoolPost,
   type MetricoolPostStatus,
 } from '@/lib/metricool-model'
@@ -28,6 +33,14 @@ import {
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
 
+type HrefPatch = {
+  month?: string
+  week?: string | null
+  companyId?: string | null
+  ansicht?: CalendarAnsicht
+  refresh?: boolean
+}
+
 const HINTS: Record<string, string> = {
   neu: 'Aktualisiert. Die Beiträge wurden neu von Metricool geladen.',
   warte: 'Bitte einen Moment warten. Die Beiträge wurden gerade erst abgefragt, damit das Abrufkontingent geschont wird.',
@@ -38,10 +51,12 @@ const HINTS: Record<string, string> = {
 export default function ContentKalender({
   payload,
   ansicht,
+  week,
   hinweis,
 }: {
   payload: ContentCalendarPayload
   ansicht: CalendarAnsicht
+  week: string | null
   hinweis: string | null
 }) {
   const router = useRouter()
@@ -52,22 +67,27 @@ export default function ContentKalender({
   const showToolbar = payload.schemaReady && payload.linked && payload.configured && Boolean(payload.selectedCompanyId)
   const postsByDay = groupByDay(payload.posts)
 
-  function href(patch: {
-    month?: string
-    companyId?: string | null
-    ansicht?: CalendarAnsicht
-    refresh?: boolean
-  }) {
+  function href(patch: HrefPatch) {
+    const nextAnsicht = patch.ansicht ?? ansicht
+    const nextMonth = patch.month ?? payload.month
+    const knownWeek = patch.week === undefined ? week : patch.week
+    const nextWeek = nextAnsicht === 'woche' ? (knownWeek ?? weekForMonth(nextMonth)) : null
     return contentKalenderHref({
-      month: patch.month ?? payload.month,
+      month: nextWeek ? nextWeek.slice(0, 7) : nextMonth,
+      week: nextWeek,
       companyId: patch.companyId === undefined ? payload.selectedCompanyId : patch.companyId,
-      ansicht: patch.ansicht ?? ansicht,
+      ansicht: nextAnsicht,
       refresh: patch.refresh,
     })
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-3 pb-28 pt-6 sm:px-8 sm:pt-8">
+    <div
+      data-calendar-view={ansicht}
+      className={`mx-auto w-full px-3 pb-28 pt-6 sm:pt-8 ${
+        ansicht === 'woche' ? 'max-w-7xl sm:px-4' : 'max-w-3xl sm:px-8'
+      }`}
+    >
       <Link href="/dashboard" className="text-sm text-white/60 underline">
         ← Zurück zum Dashboard
       </Link>
@@ -100,7 +120,7 @@ export default function ContentKalender({
             }}
             className="w-full rounded-full border-none bg-[var(--field)] px-4 py-2.5 text-sm text-white"
           >
-            {payload.isStaff ? <option value="">Firma wählen</option> : null}
+            {payload.isStaff && !payload.selectedCompanyId ? <option value="">Firma wählen</option> : null}
             {payload.companies.map((company) => (
               <option key={company.id} value={company.id}>
                 {company.name}
@@ -120,6 +140,7 @@ export default function ContentKalender({
       <CalendarBody
         payload={payload}
         ansicht={ansicht}
+        week={week}
         showToolbar={showToolbar}
         postsByDay={postsByDay}
         selectedDay={selectedDay}
@@ -136,6 +157,7 @@ export default function ContentKalender({
 function CalendarBody({
   payload,
   ansicht,
+  week,
   showToolbar,
   postsByDay,
   selectedDay,
@@ -145,10 +167,11 @@ function CalendarBody({
 }: {
   payload: ContentCalendarPayload
   ansicht: CalendarAnsicht
+  week: string | null
   showToolbar: boolean
   postsByDay: Map<string, MetricoolPost[]>
   selectedDay: string | null
-  href: (patch: { month?: string; companyId?: string | null; ansicht?: CalendarAnsicht; refresh?: boolean }) => string
+  href: (patch: HrefPatch) => string
   onSelectDay: (day: string) => void
   onOpenPost: (post: MetricoolPost) => void
 }) {
@@ -208,7 +231,7 @@ function CalendarBody({
   return (
     <div>
       {showToolbar ? (
-        <Toolbar month={payload.month} ansicht={ansicht} href={href} demo={payload.demo} />
+        <Toolbar month={payload.month} week={week} ansicht={ansicht} href={href} demo={payload.demo} />
       ) : null}
 
       {payload.error ? (
@@ -217,12 +240,20 @@ function CalendarBody({
         </p>
       ) : null}
 
-      {payload.posts.length === 0 && !payload.error ? (
+      {payload.posts.length === 0 && !payload.error && ansicht !== 'woche' ? (
         <Notice>In diesem Monat sind noch keine Beiträge geplant. Wechsle den Monat oder tippe auf Heute.</Notice>
+      ) : null}
+
+      {ansicht === 'woche' && payload.posts.length === 0 && !payload.error ? (
+        <p className="mb-3 text-sm text-white/60">In dieser Woche sind noch keine Beiträge geplant.</p>
       ) : null}
 
       {ansicht === 'liste' && payload.posts.length > 0 ? (
         <PostList postsByDay={postsByDay} onOpenPost={onOpenPost} />
+      ) : null}
+
+      {ansicht === 'woche' && week ? (
+        <WeekView week={week} postsByDay={postsByDay} onOpenPost={onOpenPost} />
       ) : null}
 
       {ansicht === 'monat' ? (
@@ -260,50 +291,93 @@ function CalendarBody({
 
 function Toolbar({
   month,
+  week,
   ansicht,
   href,
   demo,
 }: {
   month: string
+  week: string | null
   ansicht: CalendarAnsicht
-  href: (patch: { month?: string; ansicht?: CalendarAnsicht; refresh?: boolean }) => string
+  href: (patch: HrefPatch) => string
   demo: boolean
 }) {
-  const current = viennaMonthKey()
+  const currentMonth = viennaMonthKey()
+  const monday = ansicht === 'woche' ? (week ?? viennaMondayKey()) : null
+  const previousWeek = monday ? shiftDateKey(monday, -7) : null
+  const nextWeek = monday ? shiftDateKey(monday, 7) : null
+  const todayMonday = viennaMondayKey()
   return (
     <div className="mb-4 flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <Link
-          href={href({ month: shiftMonth(month, -1) })}
-          prefetch={false}
-          aria-label="Vorheriger Monat"
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--card)] text-lg transition active:scale-95"
-        >
-          ‹
-        </Link>
-        <h2 className="min-w-0 flex-1 text-center text-base font-medium capitalize sm:text-lg">
-          {formatMonthLabel(month)}
-        </h2>
-        <Link
-          href={href({ month: shiftMonth(month, 1) })}
-          prefetch={false}
-          aria-label="Nächster Monat"
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--card)] text-lg transition active:scale-95"
-        >
-          ›
-        </Link>
-      </div>
+      {monday && previousWeek && nextWeek ? (
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            href={href({ week: previousWeek, month: previousWeek.slice(0, 7) })}
+            prefetch={false}
+            aria-label="Vorherige Woche"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--card)] text-lg transition active:scale-95"
+          >
+            ←
+          </Link>
+          <h2 className="min-w-0 flex-1 text-balance text-center text-sm font-medium leading-snug sm:text-base">
+            {formatWeekRange(monday)}
+          </h2>
+          <Link
+            href={href({ week: nextWeek, month: nextWeek.slice(0, 7) })}
+            prefetch={false}
+            aria-label="Nächste Woche"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--card)] text-lg transition active:scale-95"
+          >
+            →
+          </Link>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            href={href({ month: shiftMonth(month, -1) })}
+            prefetch={false}
+            aria-label="Vorheriger Monat"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--card)] text-lg transition active:scale-95"
+          >
+            ‹
+          </Link>
+          <h2 className="min-w-0 flex-1 text-center text-base font-medium capitalize sm:text-lg">
+            {formatMonthLabel(month)}
+          </h2>
+          <Link
+            href={href({ month: shiftMonth(month, 1) })}
+            prefetch={false}
+            aria-label="Nächster Monat"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--card)] text-lg transition active:scale-95"
+          >
+            ›
+          </Link>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        <Link
-          href={href({ month: current })}
-          prefetch={false}
-          className="rounded-full bg-[var(--card)] px-3 py-2 text-sm transition active:scale-95"
-        >
-          Heute
-        </Link>
+        {monday ? (
+          <Link
+            href={href({ week: todayMonday, month: todayMonday.slice(0, 7) })}
+            prefetch={false}
+            className="inline-flex min-h-11 items-center rounded-full bg-[var(--card)] px-3 py-2 text-sm transition active:scale-95"
+          >
+            Heute
+          </Link>
+        ) : (
+          <Link
+            href={href({ month: currentMonth })}
+            prefetch={false}
+            className="rounded-full bg-[var(--card)] px-3 py-2 text-sm transition active:scale-95"
+          >
+            Heute
+          </Link>
+        )}
         <div className="flex rounded-full bg-[var(--field)] p-1">
           <AnsichtLink href={href({ ansicht: 'monat' })} current={ansicht === 'monat'}>
             Monat
+          </AnsichtLink>
+          <AnsichtLink href={href({ ansicht: 'woche' })} current={ansicht === 'woche'}>
+            Woche
           </AnsichtLink>
           <AnsichtLink href={href({ ansicht: 'liste' })} current={ansicht === 'liste'}>
             Liste
@@ -329,12 +403,155 @@ function AnsichtLink({ href, current, children }: { href: string; current: boole
       href={href}
       prefetch={false}
       aria-current={current ? 'page' : undefined}
-      className={`rounded-full px-3 py-1.5 text-sm transition active:scale-95 ${
+      className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3 py-1.5 text-sm transition active:scale-95 ${
         current ? 'bg-[var(--card)] font-medium' : 'text-white/70'
       }`}
     >
       {children}
     </Link>
+  )
+}
+
+function WeekView({
+  week,
+  postsByDay,
+  onOpenPost,
+}: {
+  week: string
+  postsByDay: Map<string, MetricoolPost[]>
+  onOpenPost: (post: MetricoolPost) => void
+}) {
+  const today = viennaTodayKey()
+  const days = weekDateKeys(week)
+  return (
+    <div aria-label={`Wochenkalender ${formatWeekRange(week)}`}>
+      <div className="hidden lg:grid lg:grid-cols-7 lg:gap-2">
+        {days.map((day, index) => (
+          <WeekColumn
+            key={day}
+            day={day}
+            weekday={WEEKDAYS[index]}
+            today={day === today}
+            posts={postsByDay.get(day) ?? []}
+            onOpenPost={onOpenPost}
+          />
+        ))}
+      </div>
+      <div className="flex flex-col gap-3 lg:hidden">
+        {days.map((day) => (
+          <WeekDayCard
+            key={day}
+            day={day}
+            today={day === today}
+            posts={postsByDay.get(day) ?? []}
+            onOpenPost={onOpenPost}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function WeekColumn({
+  day,
+  weekday,
+  today,
+  posts,
+  onOpenPost,
+}: {
+  day: string
+  weekday: string
+  today: boolean
+  posts: MetricoolPost[]
+  onOpenPost: (post: MetricoolPost) => void
+}) {
+  return (
+    <section
+      aria-current={today ? 'date' : undefined}
+      className={`flex min-h-48 min-w-0 flex-col gap-2 rounded-2xl p-2 ${
+        today ? 'bg-white/10 ring-1 ring-white/35' : 'bg-[var(--card)]/70'
+      }`}
+    >
+      <h3 className="flex items-baseline gap-1 px-0.5">
+        <span className="text-[10px] uppercase tracking-wide text-white/50">{weekday}</span>
+        <span className="text-sm font-medium">{Number(day.slice(8))}</span>
+        {today ? <span className="text-[10px] text-white/70">Heute</span> : null}
+      </h3>
+      {posts.length === 0 ? (
+        <p className="px-0.5 text-[11px] text-white/40">Nichts geplant</p>
+      ) : (
+        <ul className="flex flex-col gap-1.5">
+          {posts.map((post) => (
+            <li key={postKey(post)}>
+              <WeekPost post={post} onOpen={onOpenPost} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function WeekDayCard({
+  day,
+  today,
+  posts,
+  onOpenPost,
+}: {
+  day: string
+  today: boolean
+  posts: MetricoolPost[]
+  onOpenPost: (post: MetricoolPost) => void
+}) {
+  return (
+    <section
+      aria-current={today ? 'date' : undefined}
+      className={`min-w-0 rounded-2xl p-3 ${today ? 'bg-white/10 ring-1 ring-white/35' : 'bg-[var(--surface)]'}`}
+    >
+      <h3 className="mb-2 text-base font-medium leading-snug">
+        {formatCalendarDay(day)}
+        {today ? <span className="ml-2 text-sm font-normal text-white/70">Heute</span> : null}
+      </h3>
+      {posts.length === 0 ? (
+        <p className="text-sm text-white/55">Nichts geplant.</p>
+      ) : (
+        <ul className="space-y-2">
+          {posts.map((post) => (
+            <li key={postKey(post)}>
+              <PostCard post={post} onOpen={onOpenPost} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function WeekPost({ post, onOpen }: { post: MetricoolPost; onOpen: (post: MetricoolPost) => void }) {
+  const image = previewImage(post.media)
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(post)}
+      className="flex w-full min-h-11 min-w-0 flex-col gap-1 rounded-xl bg-black/20 p-2 text-left transition active:scale-[0.99] hover:brightness-110"
+    >
+      <span className="text-xs font-medium">{formatViennaTime(post.dateTime)} Uhr</span>
+      <span className="flex flex-wrap gap-1">
+        {post.providers.map((provider) => (
+          <NetworkPill
+            key={`${provider.network}-${provider.postType ?? ''}`}
+            network={provider.network}
+            label={providerText(provider, 'short')}
+          />
+        ))}
+      </span>
+      {image ? (
+        // Beliebige https-Hosts von Metricool; next/image bräuchte eine feste Hostliste.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={image} alt="" referrerPolicy="no-referrer" className="h-16 w-full rounded-lg object-cover" />
+      ) : null}
+      <span className="line-clamp-3 break-words text-xs leading-snug text-white/75">{post.text || 'Ohne Text'}</span>
+    </button>
   )
 }
 

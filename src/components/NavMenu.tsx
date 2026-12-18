@@ -9,12 +9,9 @@ function groupItems(items: NavItem[]): { group: string | null; items: NavItem[] 
   const groups: { group: string | null; items: NavItem[] }[] = []
   for (const item of items) {
     const key = item.group ?? null
-    let bucket = groups.find((g) => g.group === key)
-    if (!bucket) {
-      bucket = { group: key, items: [] }
-      groups.push(bucket)
-    }
-    bucket.items.push(item)
+    const last = groups[groups.length - 1]
+    if (last && last.group === key) last.items.push(item)
+    else groups.push({ group: key, items: [item] })
   }
   return groups
 }

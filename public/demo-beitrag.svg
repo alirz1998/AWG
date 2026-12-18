@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" role="img" aria-label="Werkstatt">
+  <rect width="800" height="600" fill="#6B3E2A"/>
+  <rect x="48" y="64" width="704" height="472" rx="28" fill="#C4A484"/>
+  <rect x="96" y="120" width="250" height="360" fill="#8C5A3C"/>
+  <rect x="370" y="120" width="310" height="160" fill="#E7D3B0"/>
+  <rect x="370" y="304" width="310" height="176" fill="#A97856"/>
+  <text x="400" y="64" text-anchor="middle" font-family="Georgia, serif" font-size="28" fill="#F4E7D4">Werkstatt</text>
+</svg>

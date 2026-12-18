@@ -1,12 +1,22 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { ensureSignedIn, loadContentCalendar, parseMonthParam } from '@/lib/content-kalender'
+import { ensureSignedIn, loadContentCalendar, parseMonthParam, parseWeekParam } from '@/lib/content-kalender'
 
 export async function GET(request: NextRequest) {
   if (!(await ensureSignedIn())) {
     return NextResponse.json({ error: 'Nicht angemeldet.' }, { status: 401, headers: PRIVATE })
   }
 
-  const parsed = parseMonthParam(request.nextUrl.searchParams.get('month'))
+  const weekParsed = parseWeekParam(request.nextUrl.searchParams.get('week'))
+  if (!weekParsed.ok) {
+    return NextResponse.json(
+      { error: 'Die Woche muss ein Datum im Format YYYY-MM-DD sein.' },
+      { status: 400, headers: PRIVATE },
+    )
+  }
+
+  const parsed = parseMonthParam(
+    weekParsed.monday ? weekParsed.monday.slice(0, 7) : request.nextUrl.searchParams.get('month'),
+  )
   if (!parsed.ok) {
     return NextResponse.json(
       { error: 'Der Monat muss das Format YYYY-MM haben.' },
@@ -18,6 +28,7 @@ export async function GET(request: NextRequest) {
     month: parsed.month,
     companyId: request.nextUrl.searchParams.get('companyId'),
     refresh: request.nextUrl.searchParams.get('refresh') === '1',
+    weekMonday: weekParsed.monday,
   })
   if (loaded.unauthorized) {
     return NextResponse.json({ error: 'Nicht angemeldet.' }, { status: 401, headers: PRIVATE })

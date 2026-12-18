@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import type { ViewAsState } from '@/lib/view-as'
 
 type CompanyOption = { id: string; name: string }
@@ -42,7 +44,9 @@ export default function ViewAsSwitcher({
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLElement>(null)
   const listId = useId()
+  const pathname = usePathname()
   const customerActive = viewAs !== null
+  const onContentCalendar = pathname === '/content-kalender'
 
   useEffect(() => {
     const root = rootRef.current
@@ -130,6 +134,21 @@ export default function ViewAsSwitcher({
           </button>
         </div>
       </div>
+
+      {!customerActive ? (
+        <div className="pt-2">
+          <Link
+            href="/content-kalender"
+            prefetch={false}
+            aria-current={onContentCalendar ? 'page' : undefined}
+            className={`inline-flex min-h-11 max-w-full items-center rounded-full bg-white px-4 text-sm font-semibold text-black ${
+              onContentCalendar ? 'ring-2 ring-white/70' : ''
+            }`}
+          >
+            Content-Kalender
+          </Link>
+        </div>
+      ) : null}
 
       {viewAs && (
         <p className="pt-2 text-sm font-semibold leading-snug">Kunden-Ansicht aktiv: {viewAs.bannerLabel}</p>

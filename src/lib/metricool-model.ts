@@ -221,6 +221,68 @@ export function postFallsInMonth(post: MetricoolPost, month: string): boolean {
   return viennaDateKey(post.dateTime).startsWith(`${month}-`)
 }
 
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
+
+export function isValidDateKey(value: string): boolean {
+  if (!DATE_KEY.test(value)) return false
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+}
+
+export function shiftDateKey(dateKey: string, deltaDays: number): string {
+  const [year, month, day] = dateKey.split('-').map(Number)
+  return utcDateKey(new Date(Date.UTC(year, month - 1, day + deltaDays)))
+}
+
+export function weekMondayKey(dateKey: string): string {
+  const [year, month, day] = dateKey.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  const weekday = date.getUTCDay()
+  const delta = weekday === 0 ? -6 : 1 - weekday
+  return shiftDateKey(dateKey, delta)
+}
+
+export function viennaMondayKey(now = new Date()): string {
+  return weekMondayKey(viennaTodayKey(now))
+}
+
+export function weekDateKeys(mondayKey: string): string[] {
+  return Array.from({ length: 7 }, (_, index) => shiftDateKey(mondayKey, index))
+}
+
+export function weekMonthKeys(mondayKey: string): string[] {
+  const startMonth = mondayKey.slice(0, 7)
+  const endMonth = shiftDateKey(mondayKey, 6).slice(0, 7)
+  return startMonth === endMonth ? [startMonth] : [startMonth, endMonth]
+}
+
+export function weekForMonth(month: string, now = new Date()): string {
+  if (month === viennaMonthKey(now)) return viennaMondayKey(now)
+  return weekMondayKey(`${month}-01`)
+}
+
+export function formatWeekRange(mondayKey: string): string {
+  const endKey = shiftDateKey(mondayKey, 6)
+  const start = splitDateKey(mondayKey)
+  const end = splitDateKey(endKey)
+  if (start.year === end.year && start.month === end.month) {
+    return `${start.day}.–${end.day}. ${SHORT_MONTHS[start.month - 1]} ${start.year}`
+  }
+  return `${start.day}. ${SHORT_MONTHS[start.month - 1]} ${start.year} – ${end.day}. ${SHORT_MONTHS[end.month - 1]} ${end.year}`
+}
+
+export function postFallsInDateRange(post: MetricoolPost, startKey: string, endKey: string): boolean {
+  const key = viennaDateKey(post.dateTime)
+  return key >= startKey && key <= endKey
+}
+
+function splitDateKey(dateKey: string): { year: number; month: number; day: number } {
+  const [year, month, day] = dateKey.split('-').map(Number)
+  return { year, month, day }
+}
+
 export function buildMonthGrid(month: string): MonthCell[] {
   const [year, monthNumber] = month.split('-').map(Number)
   const firstWeekday = new Date(Date.UTC(year, monthNumber - 1, 1)).getUTCDay()

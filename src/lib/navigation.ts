@@ -9,6 +9,12 @@ export type NavItem = {
 
 export const STAFF_NAV_ITEMS: NavItem[] = [
   {
+    label: 'Content-Kalender',
+    href: '/content-kalender',
+    description:
+      'Geplante Social-Media-Beiträge direkt im Live-Kalender öffnen, ohne in die Kunden-Ansicht zu wechseln',
+  },
+  {
     label: 'Kunde hinzufügen',
     href: '/admin/kunden/neu',
     description: 'Eine neue Firma als Kunde anlegen',
@@ -54,12 +60,6 @@ export const STAFF_NAV_ITEMS: NavItem[] = [
     label: 'Kalender abonnieren',
     href: '/kalender-abo',
     description: 'Deadlines, Termine und Meetings automatisch in deinem eigenen Kalender (z. B. Apple Kalender) anzeigen lassen',
-    group: 'Kunden & Projekte',
-  },
-  {
-    label: 'Content-Kalender',
-    href: '/content-kalender',
-    description: 'Geplante Social-Media-Beiträge einer Kundenfirma ansehen',
     group: 'Kunden & Projekte',
   },
   {
@@ -116,7 +116,7 @@ export function getClientNavItems(projectId: string, serviceType: string, compan
     {
       label: 'Content-Kalender',
       href: companyId ? `/content-kalender?companyId=${companyId}` : '/content-kalender',
-      description: 'Geplante Social-Media-Beiträge im Monatskalender und in der Liste ansehen',
+      description: 'Geplante Social-Media-Beiträge in Monat, Woche und Liste ansehen',
     },
   ]
 
