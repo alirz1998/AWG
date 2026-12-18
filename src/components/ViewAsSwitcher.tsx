@@ -86,7 +86,7 @@ export default function ViewAsSwitcher({
   const idle = 'rounded-full text-white/80 hover:text-white'
 
   return (
-    <header ref={rootRef} className="sticky top-0 z-40 border-b border-white/10 bg-[var(--background)]/95 backdrop-blur-md">
+    <header ref={rootRef} className="sticky top-0 z-40 border-b border-white/10 bg-[var(--background)]/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
       <div className="flex items-center justify-end px-3 py-2 sm:px-5">
         <div className="inline-flex max-w-full items-center rounded-full bg-[var(--field)] p-1" role="group" aria-label="Arbeitsmodus">
           <form action="/api/admin/view-as" method="POST" className="shrink-0">

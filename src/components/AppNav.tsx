@@ -66,7 +66,8 @@ export default function AppNav({ placement }: { placement: 'sidebar' | 'mobile' 
   return (
     <nav
       aria-label="Hauptnavigation"
-      className="sticky top-[var(--staff-bar,0px)] z-30 flex gap-1 border-b border-white/10 bg-[var(--background)]/95 px-3 py-2 backdrop-blur-md lg:hidden"
+      className="sticky top-[var(--staff-bar,0px)] z-30 flex gap-1 border-b border-white/10 bg-[var(--background)]/95 px-3 pb-2 backdrop-blur-md lg:hidden"
+      style={{ paddingTop: 'calc(0.5rem + max(0px, env(safe-area-inset-top) - var(--staff-bar, 0px)))' }}
     >
       {LINKS.map((link) => (
         <NavLink
