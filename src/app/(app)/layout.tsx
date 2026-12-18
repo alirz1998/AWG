@@ -1,14 +1,14 @@
 import Footer from '@/components/Footer'
 import HomeButton from '@/components/HomeButton'
-import ViewAsBanner from '@/components/ViewAsBanner'
-import { getActiveViewAs } from '@/lib/view-as-server'
+import ViewAsSwitcher from '@/components/ViewAsSwitcher'
+import { getStaffShell } from '@/lib/view-as-server'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const viewAs = await getActiveViewAs()
+  const shell = await getStaffShell()
 
   return (
     <div id="top" className="flex min-h-screen flex-col">
-      {viewAs && <ViewAsBanner label={viewAs.bannerLabel} />}
+      {shell && <ViewAsSwitcher viewAs={shell.viewAs} companies={shell.companies} />}
       <HomeButton />
       <div className="flex-1">{children}</div>
       <Footer />

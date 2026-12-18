@@ -5,30 +5,6 @@ import Link from 'next/link'
 import type { NavItem } from '@/lib/navigation'
 import LogoutButton from '@/components/LogoutButton'
 
-function MenuEntry({ item, onNavigate }: { item: NavItem; onNavigate: () => void }) {
-  const className =
-    'block w-full rounded-2xl px-4 py-2.5 text-sm font-medium transition active:scale-95 hover:bg-[var(--surface)] active:bg-[var(--surface)]'
-
-  if (item.post) {
-    return (
-      <form action={item.post.action} method="POST" className="w-full">
-        {Object.entries(item.post.fields).map(([name, value]) => (
-          <input key={name} type="hidden" name={name} value={value} />
-        ))}
-        <button type="submit" className={`${className} min-h-11 border-0 bg-transparent text-center text-white`}>
-          {item.label}
-        </button>
-      </form>
-    )
-  }
-
-  return (
-    <Link href={item.href} onClick={onNavigate} className={className}>
-      {item.label}
-    </Link>
-  )
-}
-
 function groupItems(items: NavItem[]): { group: string | null; items: NavItem[] }[] {
   const groups: { group: string | null; items: NavItem[] }[] = []
   for (const item of items) {
@@ -99,14 +75,28 @@ export default function NavMenu({ items }: { items: NavItem[] }) {
                   </summary>
                   <div className="flex flex-col items-center gap-1 pb-1 pt-1">
                     {section.items.map((item) => (
-                      <MenuEntry key={`${item.label}-${item.href}`} item={item} onNavigate={() => setOpen(false)} />
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={() => setOpen(false)}
+                        className="block w-full rounded-2xl px-4 py-2.5 text-sm font-medium transition active:scale-95 hover:bg-[var(--surface)] active:bg-[var(--surface)]"
+                      >
+                        {item.label}
+                      </Link>
                     ))}
                   </div>
                 </details>
               ) : (
                 <div key={i} className="flex w-full flex-col items-center gap-1">
                   {section.items.map((item) => (
-                    <MenuEntry key={`${item.label}-${item.href}`} item={item} onNavigate={() => setOpen(false)} />
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setOpen(false)}
+                      className="block w-full rounded-2xl px-4 py-2.5 text-sm font-medium transition active:scale-95 hover:bg-[var(--surface)] active:bg-[var(--surface)]"
+                    >
+                      {item.label}
+                    </Link>
                   ))}
                 </div>
               )

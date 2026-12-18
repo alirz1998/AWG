@@ -1,4 +1,4 @@
-import type { QuestionnaireAnswer } from '@/lib/questionnaire'
+import { countAnsweredQuestions, type QuestionnaireAnswer } from '@/lib/questionnaire'
 import type {
   CalendarEntry,
   Credential,
@@ -46,8 +46,12 @@ function timeStamp(offset: number, hour: number, minute = 0): string {
   return date.toISOString()
 }
 
-function answer(choice: string, zusatz = ''): QuestionnaireAnswer {
+function single(choice: string, zusatz = ''): QuestionnaireAnswer {
   return { choice, zusatz }
+}
+
+function multi(choices: string[], zusatz = ''): QuestionnaireAnswer {
+  return { choice: choices.join(', '), zusatz, choices }
 }
 
 function document(id: string, docType: string, dayOffset: number): DocumentWithLink {
@@ -96,10 +100,38 @@ function socialContent(): ProjectContent {
       document('demo-doc-rechnung', 'rechnung', -2),
     ],
     questionnaireAnswers: {
-      altersgruppe: answer('35–44'),
-      region: answer('Lokal / regional', 'Großraum Graz'),
-      hauptziel: answer('Mehr Anfragen/Leads'),
-      tone_of_voice: answer('Seriös / professionell'),
+      fokus_angebot: single('Maßmöbel und Küchen aus Eiche ab 8.000 €'),
+      auftragswert: single('10.000–50.000 €', 'etwa 6 Wochen von der Anfrage bis zur Zusage'),
+      kundenquelle: multi(
+        ['Persönliche Empfehlungen', 'Google-Suche / Maps', 'Instagram / TikTok / Facebook'],
+        'Empfehlungen bringen die besten Aufträge.'
+      ),
+      wunschkunde: multi(
+        ['Privatkunden (B2C)', 'Lokal (Umkreis bis ca. 50 km)'],
+        'Familien im Großraum Graz, die eine Küche oder einen Altbau-Ausbau planen und eine feste Ansprechperson wollen.'
+      ),
+      kaufausloeser: multi(
+        ['Konkreter Anlass (Umzug, Umbau, Saison, Event, Wachstum)'],
+        'Wenn der Umbau fix geplant ist und der alte Tischler nicht mehr erreichbar ist.'
+      ),
+      einwaende: multi(
+        ['„Zu teuer / kein Budget“', '„Bringt das wirklich was?“'],
+        '„Können wir uns das leisten, oder wird das wieder teurer als das Angebot?“'
+      ),
+      wettbewerb_unterschied: single(
+        'Tischlerei Holzer, Werkstatt Sonnberg',
+        'Fixer Ansprechpartner und ein verbindlicher Montagetermin in 10 Tagen.'
+      ),
+      beweise: multi(['Vorher-Nachher-Fotos oder -Videos', 'Schriftliche Kundenstimmen / Google-Bewertungen']),
+      tonalitaet_nogos: {
+        choice: 'Seriös, klar & kompetent (Sie)',
+        zusatz: '',
+        nogos: ['Keine gestellten Stockfotos', 'Keine Rabatt- oder Billig-Schreierei'],
+      },
+      kamera_gesicht: single(
+        'Geschäftsführung (ungern, aber mit klarer Anleitung machbar)',
+        'Lena Hofer, Geschäftsführung, etwa ein halber Tag pro Monat.'
+      ),
     },
     links: [
       { id: 'demo-link-1', title: 'Instagram (Beispiel)', url: 'https://example.com/awg-demo-instagram' },
@@ -162,7 +194,8 @@ function webContent(): ProjectContent {
       document('demo-doc-web-rechnung', 'rechnung', -1),
     ],
     questionnaireAnswers: {
-      region: answer('National (Österreich)'),
+      fokus_angebot: single('Website-Relaunch mit Anfrageformular für Küchenberatung'),
+      auftragswert: single('2.500–10.000 €', 'etwa 3 Wochen'),
     },
     links: [{ id: 'demo-link-3', title: 'Staging (Beispiel)', url: 'https://example.com/awg-demo-staging' }],
     deadlines: [
@@ -220,7 +253,7 @@ export function getDemoSnapshot(projectId: string) {
     docsCount: overview.documents.length,
     linksCount: overview.links.length,
     credentialsCount: overview.credentials.length,
-    answeredCount: Object.values(overview.questionnaireAnswers).filter((item) => item.choice).length,
+    answeredCount: countAnsweredQuestions(overview.questionnaireAnswers),
     nextDeadline: overview.deadlines.find((item) => item.due_date >= today) ?? null,
     nextEntry: overview.calendarEntries.find((item) => item.scheduled_at >= now) ?? null,
   }
