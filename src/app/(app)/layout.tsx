@@ -1,3 +1,4 @@
+import AppNav from '@/components/AppNav'
 import Footer from '@/components/Footer'
 import HomeButton from '@/components/HomeButton'
 import ViewAsSwitcher from '@/components/ViewAsSwitcher'
@@ -9,9 +10,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div id="top" className="flex min-h-screen flex-col">
       {shell && <ViewAsSwitcher viewAs={shell.viewAs} companies={shell.companies} />}
-      <HomeButton />
-      <div className="flex-1">{children}</div>
-      <Footer />
+      <div className="flex min-h-0 flex-1">
+        <AppNav placement="sidebar" />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <AppNav placement="mobile" />
+          <HomeButton />
+          <div className="flex-1">{children}</div>
+          <Footer />
+        </div>
+      </div>
     </div>
   )
 }

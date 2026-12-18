@@ -1,11 +1,10 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import Link from 'next/link'
-import { usePathname } from 'next/navigation'
 import type { ViewAsState } from '@/lib/view-as'
+import { DEMO_COMPANY_NAME } from '@/lib/demo-customer'
 
-type CompanyOption = { id: string; name: string }
+type CompanyOption = { id: string; name: string; linked?: boolean }
 
 function StartForm({
   target,
@@ -44,9 +43,9 @@ export default function ViewAsSwitcher({
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLElement>(null)
   const listId = useId()
-  const pathname = usePathname()
   const customerActive = viewAs !== null
-  const onContentCalendar = pathname === '/content-kalender'
+  const demo = viewAs?.mode === 'demo'
+  const firstLinked = companies.find((company) => company.linked)
 
   useEffect(() => {
     const root = rootRef.current
@@ -62,7 +61,7 @@ export default function ViewAsSwitcher({
       observer.disconnect()
       document.documentElement.style.removeProperty('--staff-bar')
     }
-  }, [open, customerActive])
+  }, [open, customerActive, demo])
 
   useEffect(() => {
     if (!open) return
@@ -82,83 +81,83 @@ export default function ViewAsSwitcher({
     }
   }, [open])
 
-  const adminClass = customerActive
-    ? 'min-h-11 rounded-full border border-black/30 bg-transparent px-3 text-sm font-semibold text-black'
-    : 'min-h-11 rounded-full bg-white px-3 text-sm font-semibold text-black'
-  const customerClass = customerActive
-    ? 'min-h-11 min-w-0 flex-1 truncate bg-black px-3 text-sm font-semibold text-white'
-    : 'min-h-11 w-full truncate border border-white/40 bg-transparent px-3 text-sm font-semibold text-white'
-  const chevronClass = customerActive
-    ? 'min-h-11 w-11 shrink-0 border-l border-white/20 bg-black text-lg text-white'
-    : 'min-h-11 w-11 shrink-0 border border-l-0 border-white/40 bg-transparent text-lg text-white'
+  const segment = 'inline-flex min-h-10 items-center px-3 text-sm font-medium transition'
+  const selected = 'rounded-full bg-white text-[#2a2920]'
+  const idle = 'rounded-full text-white/80 hover:text-white'
 
   return (
-    <header
-      ref={rootRef}
-      className={`sticky top-0 z-40 ${customerActive ? 'bg-amber-300 text-black' : 'bg-[#2a2920] text-white'}`}
-    >
-      <div className="mx-auto max-w-3xl px-3 py-2">
-      <div className="flex items-center gap-2">
-        <form action="/api/admin/view-as" method="POST" className="shrink-0">
-          <input type="hidden" name="action" value="stop" />
-          <button type="submit" className={adminClass} aria-pressed={!customerActive}>
-            Admin
-          </button>
-        </form>
+    <header ref={rootRef} className="sticky top-0 z-40 border-b border-white/10 bg-[var(--background)]/95 backdrop-blur-md">
+      <div className="flex items-center justify-end px-3 py-2 sm:px-5">
+        <div className="inline-flex max-w-full items-center rounded-full bg-[var(--field)] p-1" role="group" aria-label="Arbeitsmodus">
+          <form action="/api/admin/view-as" method="POST" className="shrink-0">
+            <input type="hidden" name="action" value="stop" />
+            <button type="submit" className={`${segment} ${customerActive ? idle : selected}`} aria-pressed={!customerActive}>
+              Admin
+            </button>
+          </form>
 
-        <div className="flex min-w-0 flex-1 overflow-hidden rounded-full">
-          {customerActive ? (
+          <div className={`flex min-w-0 items-stretch overflow-hidden rounded-full ${customerActive ? 'bg-white text-[#2a2920]' : ''}`}>
+            {customerActive ? (
+              <button
+                type="button"
+                className={`${segment} min-w-0 rounded-none bg-transparent text-[#2a2920]`}
+                aria-expanded={open}
+                aria-controls={listId}
+                onClick={() => setOpen((value) => !value)}
+              >
+                Kunden-Ansicht
+              </button>
+            ) : (
+              <StartForm target="demo" className={`${segment} ${idle} rounded-none bg-transparent`} formClassName="min-w-0">
+                Kunden-Ansicht
+              </StartForm>
+            )}
             <button
               type="button"
-              className={customerClass}
+              className={`inline-flex min-h-10 w-9 shrink-0 items-center justify-center text-base ${
+                customerActive ? 'text-[#2a2920]' : 'text-white/80'
+              }`}
+              aria-label="Kundenfirma wählen"
               aria-expanded={open}
               aria-controls={listId}
               onClick={() => setOpen((value) => !value)}
             >
-              Kunden-Ansicht
+              ▾
             </button>
-          ) : (
-            <StartForm target="demo" className={customerClass} formClassName="min-w-0 flex-1">
-              Kunden-Ansicht
-            </StartForm>
-          )}
-          <button
-            type="button"
-            className={chevronClass}
-            aria-label="Kundenfirma wählen"
-            aria-expanded={open}
-            aria-controls={listId}
-            onClick={() => setOpen((value) => !value)}
-          >
-            ▾
-          </button>
+          </div>
         </div>
       </div>
 
-      {!customerActive ? (
-        <div className="pt-2">
-          <Link
-            href="/content-kalender"
-            prefetch={false}
-            aria-current={onContentCalendar ? 'page' : undefined}
-            className={`inline-flex min-h-11 max-w-full items-center rounded-full bg-white px-4 text-sm font-semibold text-black ${
-              onContentCalendar ? 'ring-2 ring-white/70' : ''
-            }`}
-          >
-            Content-Kalender
-          </Link>
+      {demo ? (
+        <div className="flex h-9 items-center justify-between gap-3 overflow-hidden bg-[#e4d2b0] px-3 text-[#3a3224] sm:px-5">
+          <p className="min-w-0 truncate text-xs font-medium" title={`Demo-Ansicht · Beispieldaten (${DEMO_COMPANY_NAME})`}>
+            Demo-Ansicht · Beispieldaten ({DEMO_COMPANY_NAME})
+          </p>
+          {firstLinked ? (
+            <StartForm
+              target="company"
+              companyId={firstLinked.id}
+              className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full bg-[#3a3224] px-3 text-[11px] font-medium text-[#f6efe2]"
+            >
+              Zu echtem Kunden wechseln
+            </StartForm>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full bg-[#3a3224] px-3 text-[11px] font-medium text-[#f6efe2]"
+            >
+              Zu echtem Kunden wechseln
+            </button>
+          )}
         </div>
       ) : null}
 
-      {viewAs && (
-        <p className="pt-2 text-sm font-semibold leading-snug">Kunden-Ansicht aktiv: {viewAs.bannerLabel}</p>
-      )}
-
-      {open && (
-        <div className="pt-3">
+      {open ? (
+        <div className="relative">
           <ul
             id={listId}
-            className="max-h-[50vh] overflow-y-auto rounded-2xl bg-white py-1 text-black shadow-lg"
+            className="absolute right-3 z-50 mt-1 max-h-[50vh] w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl bg-white py-1 text-black shadow-lg sm:right-5"
           >
             <li>
               <StartForm
@@ -169,11 +168,11 @@ export default function ViewAsSwitcher({
                   viewAs?.mode === 'demo' ? 'bg-amber-100' : 'hover:bg-black/5'
                 }`}
               >
-                AWG Demo GmbH (Demo)
+                {DEMO_COMPANY_NAME} (Demo)
               </StartForm>
             </li>
             {companies.length === 0 ? (
-              <li className="px-4 py-3 text-sm text-black/60">Noch keine echten Firmen</li>
+              <li className="border-t border-black/5 px-4 py-3 text-sm text-black/60">Noch keine echten Firmen</li>
             ) : (
               companies.map((company) => {
                 const current = viewAs?.mode === 'company' && viewAs.companyId === company.id
@@ -196,8 +195,7 @@ export default function ViewAsSwitcher({
             )}
           </ul>
         </div>
-      )}
-      </div>
+      ) : null}
     </header>
   )
 }

@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { DEMO_COMPANY_ID, DEMO_COMPANY_NAME, getDemoProjects } from '@/lib/demo-customer'
 import { parseViewAsCookie, VIEW_AS_COOKIE, type PortalProject, type ViewAsState, type ViewAsTarget } from '@/lib/view-as'
 
-export type StaffCompanyOption = { id: string; name: string }
+export type StaffCompanyOption = { id: string; name: string; linked: boolean }
 
 export type StaffShell = {
   viewAs: ViewAsState | null
@@ -118,13 +118,29 @@ export async function getStaffShell(): Promise<StaffShell | null> {
   if (!(await userIsAwgStaff(supabase, user.id))) return null
 
   const target = await readViewAsTarget()
-  const [{ data: companies }, viewAs] = await Promise.all([
-    supabase.from('companies').select('id, name').order('name', { ascending: true }),
+  const [companies, viewAs] = await Promise.all([
+    loadStaffCompanies(supabase),
     target ? resolveViewAs(supabase, target) : Promise.resolve(null),
   ])
 
-  return {
-    viewAs,
-    companies: (companies ?? []).map((company) => ({ id: company.id, name: company.name })),
+  return { viewAs, companies }
+}
+
+async function loadStaffCompanies(supabase: SupabaseServerClient): Promise<StaffCompanyOption[]> {
+  const withBlog = await supabase
+    .from('companies')
+    .select('id, name, metricool_blog_id')
+    .order('name', { ascending: true })
+
+  const missingColumn = (withBlog.error?.message ?? '').toLowerCase().includes('metricool_blog_id')
+  if (missingColumn) {
+    const plain = await supabase.from('companies').select('id, name').order('name', { ascending: true })
+    return (plain.data ?? []).map((company) => ({ id: company.id, name: company.name, linked: false }))
   }
+
+  return (withBlog.data ?? []).map((company) => ({
+    id: company.id,
+    name: company.name,
+    linked: typeof company.metricool_blog_id === 'string' && company.metricool_blog_id.trim().length > 0,
+  }))
 }
