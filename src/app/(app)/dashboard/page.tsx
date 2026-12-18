@@ -18,7 +18,7 @@ import {
 } from '@/components/icons'
 import { STAFF_NAV_ITEMS, getClientNavItems } from '@/lib/navigation'
 import { SERVICE_LABELS } from '@/lib/labels'
-import { QUESTIONNAIRE_QUESTIONS } from '@/lib/questionnaire'
+import { QUESTIONNAIRE_QUESTIONS, countAnsweredFromRows } from '@/lib/questionnaire'
 import { hasDeadlines, hasCalendar } from '@/lib/project-features'
 import { getUpcomingEvents, countEventsWithinDays } from '@/lib/calendar-overview'
 import { getDemoSnapshot } from '@/lib/demo-customer'
@@ -180,18 +180,18 @@ export default async function DashboardPage({
 
   const demoSnapshot = viewAs?.mode === 'demo' ? getDemoSnapshot(project.id) : null
   const [
-    docsCountResult,
-    linksCountResult,
-    credentialsCountResult,
-    answerRowsResult,
-    nextDeadlineResult,
-    nextEntryResult,
+    { count: docsCount },
+    { count: linksCount },
+    { count: credentialsCount },
+    { data: answerRows },
+    { data: nextDeadline },
+    { data: nextEntry },
   ] = demoSnapshot
     ? [
         { count: demoSnapshot.docsCount },
         { count: demoSnapshot.linksCount },
         { count: demoSnapshot.credentialsCount },
-        { data: null as { question_key: string }[] | null },
+        { data: null },
         { data: demoSnapshot.nextDeadline },
         { data: demoSnapshot.nextEntry },
       ]
@@ -201,7 +201,7 @@ export default async function DashboardPage({
         supabase.rpc('get_credentials', { p_project_id: project.id }).then(({ data, error }) => ({
           count: error ? 0 : (data as unknown[] | null)?.length ?? 0,
         })),
-        supabase.from('questionnaire_responses').select('question_key').eq('project_id', project.id),
+        supabase.from('questionnaire_responses').select('question_key, answer').eq('project_id', project.id),
         showsDeadlines
           ? supabase
               .from('deadlines')
@@ -224,12 +224,7 @@ export default async function DashboardPage({
           : Promise.resolve({ data: null }),
       ])
 
-  const docsCount = docsCountResult.count
-  const linksCount = linksCountResult.count
-  const credentialsCount = credentialsCountResult.count
-  const nextDeadline = nextDeadlineResult.data
-  const nextEntry = nextEntryResult.data
-  const answeredCount = demoSnapshot ? demoSnapshot.answeredCount : answerRowsResult.data?.length ?? 0
+  const answeredCount = demoSnapshot ? demoSnapshot.answeredCount : countAnsweredFromRows(answerRows)
   const totalQuestions = QUESTIONNAIRE_QUESTIONS.length
 
   return (

@@ -1,5 +1,5 @@
 import type { createClient } from '@/lib/supabase/server'
-import type { QuestionnaireAnswer } from '@/lib/questionnaire'
+import { parseQuestionnaireAnswer, type QuestionnaireAnswer } from '@/lib/questionnaire'
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
@@ -145,11 +145,8 @@ export async function getQuestionnaireAnswers(
 
   const questionnaireAnswers: Record<string, QuestionnaireAnswer> = {}
   for (const row of answerRows ?? []) {
-    try {
-      questionnaireAnswers[row.question_key] = JSON.parse(row.answer ?? '{}')
-    } catch {
-      questionnaireAnswers[row.question_key] = { choice: row.answer ?? '', zusatz: '' }
-    }
+    if (typeof row.question_key !== 'string') continue
+    questionnaireAnswers[row.question_key] = parseQuestionnaireAnswer(row.answer)
   }
   return questionnaireAnswers
 }
