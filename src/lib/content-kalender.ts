@@ -1,8 +1,19 @@
 import { createClient } from '@/lib/supabase/server'
 import { DEMO_COMPANY_NAME, getDemoCalendarPosts } from '@/lib/demo-customer'
-import { getMetricoolScheduledPosts } from '@/lib/metricool'
+import { getMetricoolScheduledPosts, type MetricoolPostsResult } from '@/lib/metricool'
 import { getActiveViewAs } from '@/lib/view-as-server'
-import { isValidMonth, monthBounds, postFallsInMonth, viennaMonthKey } from '@/lib/metricool-model'
+import {
+  isValidDateKey,
+  isValidMonth,
+  monthBounds,
+  postFallsInDateRange,
+  postFallsInMonth,
+  shiftDateKey,
+  viennaMonthKey,
+  weekMondayKey,
+  weekMonthKeys,
+  type MetricoolPost,
+} from '@/lib/metricool-model'
 import {
   emptyCalendarPayload,
   type ContentCalendarPayload,
@@ -24,6 +35,14 @@ export function parseMonthParam(value: string | null | undefined): { ok: true; m
   if (!value) return { ok: true, month: viennaMonthKey() }
   if (!isValidMonth(value)) return { ok: false }
   return { ok: true, month: value }
+}
+
+export function parseWeekParam(
+  value: string | null | undefined,
+): { ok: true; monday: string | null } | { ok: false } {
+  if (!value) return { ok: true, monday: null }
+  if (!isValidDateKey(value)) return { ok: false }
+  return { ok: true, monday: weekMondayKey(value) }
 }
 
 export function isMissingMetricoolColumn(error: { message?: string; code?: string } | null): boolean {
@@ -60,6 +79,7 @@ export async function loadContentCalendar(input: {
   month: string
   companyId?: string | null
   refresh?: boolean
+  weekMonday?: string | null
 }): Promise<ContentCalendarLoad> {
   const supabase = await supabaseOrNull()
   if (!supabase) return { unauthorized: true }
@@ -69,7 +89,8 @@ export async function loadContentCalendar(input: {
   if (!user) return { unauthorized: true }
 
   const isStaff = await userIsStaff(supabase)
-  const payload = emptyCalendarPayload(input.month, isStaff)
+  const month = input.weekMonday ? input.weekMonday.slice(0, 7) : input.month
+  const payload = emptyCalendarPayload(month, isStaff)
   const viewAs = isStaff ? await getActiveViewAs(supabase) : null
   const requested = input.companyId && UUID.test(input.companyId) ? input.companyId : null
 
@@ -79,7 +100,7 @@ export async function loadContentCalendar(input: {
     payload.linked = true
     payload.selectedCompanyId = viewAs.companyId
     payload.selectedCompanyName = viewAs.companyName || DEMO_COMPANY_NAME
-    payload.posts = getDemoCalendarPosts(input.month)
+    payload.posts = demoPostsForRange(month, input.weekMonday ?? null)
     payload.fromCache = true
     return { unauthorized: false, payload }
   }
@@ -110,11 +131,11 @@ export async function loadContentCalendar(input: {
         payload.error = 'Diese Firma wurde nicht gefunden.'
         return { unauthorized: false, payload }
       }
-    } else if (loaded.companies.length === 1) {
-      selected = loaded.companies[0]
     } else {
-      payload.needsCompany = true
-      return { unauthorized: false, payload }
+      selected =
+        loaded.companies.find((company) => cleanBlogId(company.metricool_blog_id)) ??
+        loaded.companies[0] ??
+        null
     }
   } else if (requested) {
     selected = loaded.companies.find((company) => company.id === requested) ?? loaded.companies[0] ?? null
@@ -136,21 +157,20 @@ export async function loadContentCalendar(input: {
   }
 
   payload.linked = true
-  const range = monthBounds(input.month)
-  const postsResult = await getMetricoolScheduledPosts(blogId, range.start, range.end, {
+  const loadedPosts = await loadMonthWindowPosts(blogId, input.weekMonday ? weekMonthKeys(input.weekMonday) : [month], {
     refresh: input.refresh === true,
   })
-  if (!postsResult.configured) {
+  if (!loadedPosts.configured) {
     payload.configured = false
     return { unauthorized: false, payload }
   }
 
   payload.configured = true
-  payload.refreshLimited = postsResult.refreshLimited
-  payload.quotaLimited = postsResult.quotaLimited
-  payload.fromCache = postsResult.fromCache
+  payload.refreshLimited = loadedPosts.refreshLimited
+  payload.quotaLimited = loadedPosts.quotaLimited
+  payload.fromCache = loadedPosts.fromCache
 
-  if (postsResult.error === 'invalid_blog_id') {
+  if (loadedPosts.invalidBlogId) {
     if (isStaff) {
       payload.error =
         'Die hinterlegte Metricool-Blog-ID ist ungültig. Bitte in der Kundenverwaltung korrigieren.'
@@ -160,9 +180,76 @@ export async function loadContentCalendar(input: {
     return { unauthorized: false, payload }
   }
 
-  payload.posts = postsResult.posts.filter((post) => postFallsInMonth(post, input.month))
-  payload.error = postsResult.error ?? null
+  payload.posts = postsInView(loadedPosts.posts, month, input.weekMonday ?? null)
+  payload.error = loadedPosts.error
   return { unauthorized: false, payload }
+}
+
+// Dieselben Monatsfenster wie die Monatsansicht (monthBounds). Eine Woche in
+// einem Monat trifft damit denselben Cache und löst keinen zusätzlichen
+// Metricool-Call aus. Über eine Monatsgrenze werden beide Monate geholt und
+// nach Post-ID zusammengeführt.
+async function loadMonthWindowPosts(
+  blogId: string,
+  months: string[],
+  options: { refresh: boolean },
+): Promise<
+  | { configured: false }
+  | {
+      configured: true
+      posts: MetricoolPost[]
+      fromCache: boolean
+      refreshLimited: boolean
+      quotaLimited: boolean
+      invalidBlogId: boolean
+      error: string | null
+    }
+> {
+  const results = await Promise.all(
+    months.map((month) => {
+      const range = monthBounds(month)
+      return getMetricoolScheduledPosts(blogId, range.start, range.end, { refresh: options.refresh })
+    }),
+  )
+  const ready = results.filter((result): result is Extract<MetricoolPostsResult, { configured: true }> => result.configured)
+  if (ready.length !== results.length) return { configured: false }
+
+  const invalidBlogId = ready.some((result) => result.error === 'invalid_blog_id')
+  const error = ready.find((result) => result.error && result.error !== 'invalid_blog_id')?.error ?? null
+  return {
+    configured: true,
+    posts: dedupePosts(ready.flatMap((result) => result.posts)),
+    fromCache: ready.every((result) => result.fromCache),
+    refreshLimited: ready.every((result) => result.refreshLimited),
+    quotaLimited: ready.some((result) => result.quotaLimited),
+    invalidBlogId,
+    error,
+  }
+}
+
+function postsInView(posts: MetricoolPost[], month: string, weekMonday: string | null): MetricoolPost[] {
+  if (!weekMonday) return posts.filter((post) => postFallsInMonth(post, month))
+  const end = shiftDateKey(weekMonday, 6)
+  return posts.filter((post) => postFallsInDateRange(post, weekMonday, end))
+}
+
+function demoPostsForRange(month: string, weekMonday: string | null): MetricoolPost[] {
+  if (!weekMonday) return getDemoCalendarPosts(month)
+  const posts = dedupePosts(weekMonthKeys(weekMonday).flatMap((item) => getDemoCalendarPosts(item)))
+  return postsInView(posts, month, weekMonday)
+}
+
+function dedupePosts(posts: MetricoolPost[]): MetricoolPost[] {
+  const seen = new Set<string>()
+  const unique: MetricoolPost[] = []
+  for (const post of posts) {
+    const key = post.id || post.uuid || ''
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    unique.push(post)
+  }
+  unique.sort((a, b) => a.dateTime.localeCompare(b.dateTime) || a.id.localeCompare(b.id))
+  return unique
 }
 
 async function supabaseOrNull(): Promise<SupabaseServer | null> {

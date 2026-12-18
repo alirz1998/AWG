@@ -1,5 +1,12 @@
 import { countAnsweredQuestions, type QuestionnaireAnswer } from '@/lib/questionnaire'
-import { wallTimeToUtcIso, type MetricoolPost, type MetricoolProvider } from '@/lib/metricool-model'
+import {
+  shiftDateKey,
+  viennaMondayKey,
+  viennaMonthKey,
+  wallTimeToUtcIso,
+  type MetricoolPost,
+  type MetricoolProvider,
+} from '@/lib/metricool-model'
 import type {
   CalendarEntry,
   Credential,
@@ -260,18 +267,18 @@ export function getDemoSnapshot(projectId: string) {
   }
 }
 
-export function getDemoCalendarPosts(month: string): MetricoolPost[] {
-  const [year, monthNumber] = month.split('-').map(Number)
-  const daysInMonth = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
-  const drafts: Array<{
-    day: number
-    time: string
-    id: string
-    text: string
-    providers: MetricoolProvider[]
-    status: MetricoolPost['status']
-    draft: boolean
-  }> = [
+type DemoDraft = {
+  day: number
+  time: string
+  id: string
+  text: string
+  providers: MetricoolProvider[]
+  status: MetricoolPost['status']
+  draft: boolean
+  media?: string[]
+}
+
+const DEMO_DRAFTS: DemoDraft[] = [
     {
       day: 3,
       time: '09:30',
@@ -319,6 +326,7 @@ export function getDemoCalendarPosts(month: string): MetricoolPost[] {
       ],
       status: 'Geplant',
       draft: false,
+      media: ['/demo-beitrag.svg'],
     },
     {
       day: 26,
@@ -329,28 +337,67 @@ export function getDemoCalendarPosts(month: string): MetricoolPost[] {
       status: 'Geplant',
       draft: false,
     },
-  ]
+]
+
+export function getDemoCalendarPosts(month: string): MetricoolPost[] {
+  const [year, monthNumber] = month.split('-').map(Number)
+  const daysInMonth = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
+  const drafts = [...DEMO_DRAFTS, ...currentWeekDrafts(month)].sort(
+    (a, b) => a.day - b.day || a.time.localeCompare(b.time),
+  )
 
   return drafts.flatMap((item) => {
     const day = Math.min(item.day, daysInMonth)
     const local = `${month}-${String(day).padStart(2, '0')}T${item.time}:00`
     const dateTime = wallTimeToUtcIso(local, 'Europe/Vienna')
     if (!dateTime) return []
+    const id = `${item.id}-${month}`
     return [
       {
-        id: item.id,
-        uuid: item.id,
+        id,
+        uuid: id,
         dateTime,
         timezone: 'Europe/Vienna',
         text: item.text,
         providers: item.providers,
         networks: [...new Set(item.providers.map((provider) => provider.network))],
-        media: [],
+        media: item.media ?? [],
         draft: item.draft,
         status: item.status,
         tags: ['Demo'],
       },
     ]
+  })
+}
+
+function currentWeekDrafts(month: string): DemoDraft[] {
+  if (viennaMonthKey() !== month) return []
+  const monday = viennaMondayKey()
+  const picks: DemoDraft[] = [
+    {
+      day: 0,
+      time: '12:30',
+      id: 'demo-week-ig',
+      text: 'Zwischenstand aus der Werkstatt: die Fronten für die Küche in der Mariahilfer Straße bekommen heute das Öl.',
+      providers: [{ network: 'instagram', postType: 'Reel' }],
+      status: 'Geplant',
+      draft: false,
+      media: ['/demo-beitrag.svg'],
+    },
+    {
+      day: 0,
+      time: '17:15',
+      id: 'demo-week-fb',
+      text: 'Diese Woche in der Werkstatt: drei Küchen, ein Lieferfenster, keine Hektik am Freitag.',
+      providers: [{ network: 'facebook', postType: 'Beitrag' }],
+      status: 'Zur Freigabe',
+      draft: false,
+    },
+  ]
+  return picks.flatMap((pick, index) => {
+    const key = shiftDateKey(monday, index === 0 ? 1 : 3)
+    if (!key.startsWith(`${month}-`)) return []
+    return [{ ...pick, day: Number(key.slice(8)) }]
   })
 }
 
