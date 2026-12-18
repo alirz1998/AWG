@@ -276,11 +276,13 @@ export default function QuestionnaireWizard({
   backHref,
   initialAnswers,
   onSave,
+  preview = false,
 }: {
   companyName: string | null
   backHref: string
   initialAnswers: Record<string, QuestionnaireAnswer>
   onSave: (answers: Record<string, QuestionnaireAnswer>) => Promise<string | null>
+  preview?: boolean
 }) {
   const [answers, setAnswers] = useState(initialAnswers)
   const [step, setStep] = useState(() => firstOpenSectionIndex(initialAnswers))
@@ -350,7 +352,7 @@ export default function QuestionnaireWizard({
   async function persist(mode: 'draft' | 'final') {
     if (saving) return
 
-    if (mode === 'final') {
+    if (preview || mode === 'final') {
       const missing = missingQuestions(answers)
       if (missing.length > 0) {
         const first = missing[0]
@@ -365,6 +367,15 @@ export default function QuestionnaireWizard({
         setScrollTick((tick) => tick + 1)
         return
       }
+    }
+
+    if (preview) {
+      setInvalidKeys(new Set())
+      setStatus({
+        tone: 'ok',
+        text: 'Vorschau geprüft – alle Pflichtfelder passen (keine Daten gespeichert)',
+      })
+      return
     }
 
     setSaving(true)
@@ -395,10 +406,18 @@ export default function QuestionnaireWizard({
       <Link href={backHref} className="text-sm text-white/60 underline">
         ← Zurück
       </Link>
+      {preview && (
+        <p className="mt-4 rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-sm leading-relaxed text-white/75">
+          Admin-Vorschau – du kannst alle 4 Abschnitte und 12 Fragen komplett durchklicken und testen. Antworten
+          werden in der Vorschau nicht in der Datenbank gespeichert.
+        </p>
+      )}
       {companyName && <p className="mt-4 text-sm text-white/70">{companyName}</p>}
       <h1 className="mt-1 text-2xl font-light">Zielgruppenanalyse</h1>
       <p className="mt-1 text-sm text-white/70">
-        Zwölf Fragen in vier Abschnitten. Zwischenspeichern geht jederzeit.
+        {preview
+          ? 'Dieselbe Ansicht wie für Kunden.'
+          : 'Zwölf Fragen in vier Abschnitten. Zwischenspeichern geht jederzeit.'}
       </p>
 
       <div className="sticky top-0 z-20 -mx-4 mt-5 border-b border-white/10 bg-[var(--background)] px-4 py-3 sm:-mx-8 sm:px-8">
@@ -537,7 +556,9 @@ export default function QuestionnaireWizard({
           </button>
         )}
         <p className="text-center text-xs text-white/45">
-          Zwischenspeichern sichert den Stand, auch wenn noch etwas offen ist.
+          {preview
+            ? 'In der Vorschau prüfen die Buttons nur die Pflichtfelder und speichern nichts.'
+            : 'Zwischenspeichern sichert den Stand, auch wenn noch etwas offen ist.'}
         </p>
       </div>
     </div>

@@ -10,6 +10,7 @@ import {
   storedAnswerJson,
   type QuestionnaireAnswer,
 } from '@/lib/questionnaire'
+import { resolveFragebogenAccess } from '@/lib/fragebogen-access'
 import QuestionnaireWizard from '@/components/QuestionnaireWizard'
 
 export default function FragebogenForm() {
@@ -21,6 +22,7 @@ export default function FragebogenForm() {
   const [companyName, setCompanyName] = useState<string | null>(null)
   const [answers, setAnswers] = useState<Record<string, QuestionnaireAnswer>>({})
   const [loading, setLoading] = useState(true)
+  const [preview, setPreview] = useState(false)
 
   useEffect(() => {
     const supabase = createClient()
@@ -55,28 +57,39 @@ export default function FragebogenForm() {
         setCompanyName(Array.isArray(company) ? company[0]?.name ?? null : company?.name ?? null)
         rows = answerRows
       } else {
+        // Eigene Rollen. Staff sieht per RLS sonst alle Zuordnungen; ohne
+        // user_id würde ein fremdes Kundenprojekt als eigenes gelten.
         const { data: roles } = await supabase
           .from('user_project_roles')
-          .select('project_id')
-          .not('project_id', 'is', null)
-          .limit(1)
+          .select('role, project_id')
+          .eq('user_id', user.id)
 
         if (cancelled) return
-        targetProjectId = roles?.[0]?.project_id as string | undefined
-        if (targetProjectId) {
-          const { data: answerRows } = await supabase
-            .from('questionnaire_responses')
-            .select('question_key, answer')
-            .eq('project_id', targetProjectId)
-          if (cancelled) return
-          rows = answerRows
+        const access = resolveFragebogenAccess(roles, null)
+        if (access.mode === 'preview') {
+          setPreview(true)
+          setLoading(false)
+          return
         }
+        if (access.mode === 'unassigned') {
+          setPreview(false)
+          setLoading(false)
+          return
+        }
+        targetProjectId = access.projectId
+        const { data: answerRows } = await supabase
+          .from('questionnaire_responses')
+          .select('question_key, answer')
+          .eq('project_id', targetProjectId)
+        if (cancelled) return
+        rows = answerRows
       }
 
       if (!targetProjectId) {
         setLoading(false)
         return
       }
+      setPreview(false)
       setProjectId(targetProjectId)
 
       const initial: Record<string, QuestionnaireAnswer> = {}
@@ -99,6 +112,18 @@ export default function FragebogenForm() {
       <div className="mx-auto max-w-2xl px-4 py-8 sm:px-8">
         <p className="text-sm text-white/60">Lädt...</p>
       </div>
+    )
+  }
+
+  if (preview) {
+    return (
+      <QuestionnaireWizard
+        preview
+        companyName={null}
+        backHref="/dashboard"
+        initialAnswers={{}}
+        onSave={async () => null}
+      />
     )
   }
 
