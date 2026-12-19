@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getAuthUser, getUserProjectRoles } from '@/lib/auth-session'
 import { getDemoOverview, type Milestone, type ProjectContent } from '@/lib/demo-customer'
 import { getProjectOverview, type Deadline } from '@/lib/project-overview'
 import type { PortalProject, ViewAsState } from '@/lib/view-as'
@@ -70,12 +71,10 @@ export async function loadPortalProject(
   options?: { strict?: boolean }
 ): Promise<{ ok: true; portal: LoadedPortal } | { ok: false; redirectTo: string } | { ok: false; notFound: true }> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) return { ok: false, redirectTo: '/login' }
 
-  const preview = await getActiveViewAs(supabase)
+  const [preview, roles] = await Promise.all([getActiveViewAs(supabase), getUserProjectRoles()])
   const strict = options?.strict ?? false
 
   if (preview) {
@@ -87,11 +86,7 @@ export async function loadPortalProject(
     return { ok: true, portal: { supabase, project, projects: preview.projects, preview } }
   }
 
-  const { data: roles } = await supabase
-    .from('user_project_roles')
-    .select('project_id, projects(id, service_type, status, companies(name, kundennummer))')
-
-  const projects = ((roles ?? []) as RoleRow[]).map(projectFromRole).filter((project): project is PortalProject => !!project)
+  const projects = (roles as RoleRow[]).map(projectFromRole).filter((project): project is PortalProject => !!project)
   const project = selectProject(projects, projectParam, strict)
   if (!project) {
     if (strict) return { ok: false, notFound: true }

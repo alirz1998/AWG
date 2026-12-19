@@ -1,18 +1,16 @@
+import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
+import { getAuthUser, getUserProjectRoles, unwrapOne } from '@/lib/auth-session'
 import { canAccessContentKalender, type ContentKalenderProject } from '@/lib/content-kalender-access'
 import { getActiveViewAs, userIsAwgStaff } from '@/lib/view-as-server'
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
-export async function userCanAccessContentKalender(
-  supabase?: SupabaseServerClient,
-): Promise<boolean> {
-  const client = supabase ?? (await createClient())
-  const {
-    data: { user },
-  } = await client.auth.getUser()
+const loadContentKalenderAccess = cache(async (): Promise<boolean> => {
+  const user = await getAuthUser()
   if (!user) return false
 
+  const client = await createClient()
   const staff = await userIsAwgStaff(client, user.id)
   const viewAs = staff ? await getActiveViewAs(client) : null
 
@@ -29,13 +27,20 @@ export async function userCanAccessContentKalender(
     })
   }
 
-  const loaded = await loadCustomerAccessRows(client)
+  const loaded = await loadCustomerAccessRows()
   return canAccessContentKalender({
     staffAdmin: false,
     demoPreview: false,
     projects: loaded.projects,
     metricoolBlogIds: loaded.metricoolBlogIds,
   })
+})
+
+export async function userCanAccessContentKalender(
+  supabase?: SupabaseServerClient,
+): Promise<boolean> {
+  void supabase
+  return loadContentKalenderAccess()
 }
 
 async function loadCompanyBlogId(
@@ -52,41 +57,22 @@ async function loadCompanyBlogId(
   return typeof value === 'string' ? value : null
 }
 
-async function loadCustomerAccessRows(supabase: SupabaseServerClient): Promise<{
+async function loadCustomerAccessRows(): Promise<{
   projects: ContentKalenderProject[]
   metricoolBlogIds: Array<string | null>
 }> {
-  const withBlog = await supabase
-    .from('user_project_roles')
-    .select('projects(service_type, status, companies(metricool_blog_id))')
-
-  const missingColumn = (withBlog.error?.message ?? '').toLowerCase().includes('metricool_blog_id')
-  const { data } = missingColumn
-    ? await supabase.from('user_project_roles').select('projects(service_type, status, companies(id))')
-    : withBlog
-
+  const rows = await getUserProjectRoles()
   const projects: ContentKalenderProject[] = []
   const metricoolBlogIds: Array<string | null> = []
 
-  for (const role of data ?? []) {
-    const project = unwrapOne((role as { projects?: unknown }).projects)
+  for (const role of rows) {
+    const project = unwrapOne(role.projects)
     if (!project) continue
-    const serviceType = typeof project.service_type === 'string' ? project.service_type : null
-    const status = typeof project.status === 'string' ? project.status : ''
-    if (serviceType) projects.push({ service_type: serviceType, status })
+    if (project.service_type) projects.push({ service_type: project.service_type, status: project.status })
     const company = unwrapOne(project.companies)
-    const blog = company && typeof company.metricool_blog_id === 'string' ? company.metricool_blog_id : null
+    const blog = typeof company?.metricool_blog_id === 'string' ? company.metricool_blog_id : null
     metricoolBlogIds.push(blog)
   }
 
   return { projects, metricoolBlogIds }
-}
-
-function unwrapOne(value: unknown): Record<string, unknown> | null {
-  if (Array.isArray(value)) return isRecord(value[0]) ? value[0] : null
-  return isRecord(value) ? value : null
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

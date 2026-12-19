@@ -2,6 +2,7 @@
 
 import { useLayoutEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { ContentKalenderSkeleton } from '@/components/PortalSkeleton'
 import { contentKalenderHref } from '@/lib/content-kalender-types'
 
 export default function AnsichtRedirect({
@@ -31,9 +32,5 @@ export default function AnsichtRedirect({
     )
   }, [router, month, week, companyId, hinweis])
 
-  return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6" aria-busy="true" aria-live="polite">
-      <p className="text-sm text-white/55">Kalender wird vorbereitet …</p>
-    </div>
-  )
+  return <ContentKalenderSkeleton />
 }

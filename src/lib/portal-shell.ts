@@ -1,4 +1,6 @@
+import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
+import { getAuthUser, getUserProjectRoles, unwrapOne } from '@/lib/auth-session'
 import { userCanAccessContentKalender } from '@/lib/content-kalender-access-server'
 import { getStaffShell, userIsAwgStaff, type StaffCompanyOption } from '@/lib/view-as-server'
 import type { ViewAsState } from '@/lib/view-as'
@@ -27,39 +29,19 @@ const EMPTY_SHELL: PortalShell = {
   companyId: null,
 }
 
-type RoleRow = {
-  role: string
-  project_id: string | null
-  projects:
-    | {
-        id: string
-        companies: { id: string; kundennummer: string | null } | { id: string; kundennummer: string | null }[] | null
-      }
-    | {
-        id: string
-        companies: { id: string; kundennummer: string | null } | { id: string; kundennummer: string | null }[] | null
-      }[]
-    | null
-}
-
-function unwrapOne<T>(value: T | T[] | null | undefined): T | null {
-  if (!value) return null
-  return Array.isArray(value) ? (value[0] ?? null) : value
-}
-
-export async function getPortalShell(): Promise<PortalShell> {
+export const getPortalShell = cache(async (): Promise<PortalShell> => {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return EMPTY_SHELL
   }
 
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) return EMPTY_SHELL
 
-  const staff = await userIsAwgStaff(supabase, user.id)
-  const showContentKalender = await userCanAccessContentKalender(supabase)
+  const supabase = await createClient()
+  const [staff, showContentKalender] = await Promise.all([
+    userIsAwgStaff(supabase, user.id),
+    userCanAccessContentKalender(supabase),
+  ])
 
   if (staff) {
     const shell = await getStaffShell()
@@ -77,11 +59,7 @@ export async function getPortalShell(): Promise<PortalShell> {
     }
   }
 
-  const { data: roles } = await supabase
-    .from('user_project_roles')
-    .select('role, project_id, projects(id, companies(id, kundennummer))')
-
-  const rows = (roles ?? []) as RoleRow[]
+  const rows = await getUserProjectRoles()
   const projectRoles = rows.filter((row) => row.project_id)
   const isBuchhaltung = projectRoles.length === 0 && rows.some((row) => row.role === 'buchhaltung')
 
@@ -112,4 +90,4 @@ export async function getPortalShell(): Promise<PortalShell> {
     projectId: first?.project_id ?? project?.id ?? null,
     companyId: company?.id ?? null,
   }
-}
+})

@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { SERVICE_LABELS, PROJECT_STATUS_LABELS } from '@/lib/labels'
+import { getAuthUser } from '@/lib/auth-session'
 import { btnPrimary } from '@/lib/ui'
 
 type ProjectRow = {
@@ -14,15 +15,16 @@ type ProjectRow = {
 export default async function AdminProjektePage() {
   const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const [user, { data: projects }] = await Promise.all([
+    getAuthUser(),
+    supabase
+      .from('projects')
+      .select('id, service_type, status, companies(name)')
+      .order('created_at', { ascending: false }),
+  ])
   if (!user) {
     redirect('/login')
   }
-
-  const { data: projects } = await supabase
-    .from('projects')
-    .select('id, service_type, status, companies(name)')
-    .order('created_at', { ascending: false })
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-6 sm:px-8 sm:py-8">
