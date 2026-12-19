@@ -9,16 +9,9 @@ import { getUpcomingEvents, countEventsWithinDays } from '@/lib/calendar-overvie
 import { getDemoSnapshot } from '@/lib/demo-customer'
 import { getActiveViewAs } from '@/lib/view-as-server'
 import { userCanAccessContentKalender } from '@/lib/content-kalender-access-server'
+import { getAuthUser, getUserProjectRoles } from '@/lib/auth-session'
+import { halloGreeting } from '@/lib/greeting'
 import { btnPrimary } from '@/lib/ui'
-
-function greetingForNow(): string {
-  const hour = Number(
-    new Intl.DateTimeFormat('de-AT', { hour: 'numeric', hour12: false, timeZone: 'Europe/Vienna' }).format(new Date()),
-  )
-  if (hour < 11) return 'Guten Morgen'
-  if (hour < 18) return 'Guten Tag'
-  return 'Guten Abend'
-}
 
 export default async function DashboardPage({
   searchParams,
@@ -28,26 +21,22 @@ export default async function DashboardPage({
   const { project: projectParam } = await searchParams
   const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) {
     redirect('/login')
   }
 
-  const viewAs = await getActiveViewAs(supabase)
+  const [viewAs, roles, showContentKalender] = await Promise.all([
+    getActiveViewAs(supabase),
+    getUserProjectRoles(),
+    userCanAccessContentKalender(supabase),
+  ])
 
-  const { data: roles } = viewAs
-    ? { data: null }
-    : await supabase
-        .from('user_project_roles')
-        .select('role, project_id, projects(id, service_type, status, companies(id, name, kundennummer))')
-
-  const isStaff = !viewAs && roles?.some((r) => r.role === 'awg_admin' || r.role === 'awg_team')
-  const isBuchhaltung = !viewAs && !isStaff && roles?.some((r) => r.role === 'buchhaltung')
+  const isStaff = !viewAs && roles.some((r) => r.role === 'awg_admin' || r.role === 'awg_team')
+  const isBuchhaltung = !viewAs && !isStaff && roles.some((r) => r.role === 'buchhaltung')
 
   const vorname = user.user_metadata?.vorname as string | undefined
-  const displayName = viewAs?.mode === 'demo' ? 'Lena' : vorname || user.email
-  const showContentKalender = await userCanAccessContentKalender(supabase)
-  const greeting = greetingForNow()
+  const greeting = halloGreeting(viewAs?.mode === 'demo' ? 'Lena' : vorname)
 
   if (isStaff) {
     const [
@@ -58,9 +47,9 @@ export default async function DashboardPage({
       { data: recentProjects },
       upcomingEvents,
     ] = await Promise.all([
-      supabase.from('companies').select('*', { count: 'exact', head: true }),
-      supabase.from('projects').select('*', { count: 'exact', head: true }),
-      supabase.from('projects').select('*', { count: 'exact', head: true }).neq('status', 'abgeschlossen'),
+      supabase.from('companies').select('id', { count: 'exact', head: true }),
+      supabase.from('projects').select('id', { count: 'exact', head: true }),
+      supabase.from('projects').select('id', { count: 'exact', head: true }).neq('status', 'abgeschlossen'),
       supabase.from('user_project_roles').select('user_id').in('role', ['awg_admin', 'awg_team']),
       supabase
         .from('projects')
@@ -79,7 +68,7 @@ export default async function DashboardPage({
       <DashboardShell>
         <DashboardHeader
           kicker="AWG Team"
-          title={`${greeting}, ${displayName}`}
+          title={greeting}
           subtitle="Kunden, Projekte und anstehende Termine auf einen Blick."
         />
 
@@ -163,7 +152,7 @@ export default async function DashboardPage({
           companies: { id: viewAs.companyId, name: project.companyName, kundennummer: project.kundennummer },
         },
       }))
-    : (roles ?? []).filter((r) => r.project_id)
+    : roles.filter((r) => r.project_id)
 
   if (projectRoles.length === 0) {
     return (
@@ -209,8 +198,8 @@ export default async function DashboardPage({
         { data: demoSnapshot.nextEntry },
       ]
     : await Promise.all([
-        supabase.from('documents').select('*', { count: 'exact', head: true }).eq('project_id', project.id),
-        supabase.from('links').select('*', { count: 'exact', head: true }).eq('project_id', project.id),
+        supabase.from('documents').select('id', { count: 'exact', head: true }).eq('project_id', project.id),
+        supabase.from('links').select('id', { count: 'exact', head: true }).eq('project_id', project.id),
         supabase.rpc('get_credentials', { p_project_id: project.id }).then(({ data, error }) => ({
           count: error ? 0 : (data as unknown[] | null)?.length ?? 0,
         })),
@@ -249,7 +238,7 @@ export default async function DashboardPage({
     <DashboardShell>
       <DashboardHeader
         kicker={project.companies.name}
-        title={`${greeting}, ${displayName}`}
+        title={greeting}
         subtitle="Willkommen in Ihrem AWG Client-Portal"
         meta={SERVICE_LABELS[project.service_type] ?? project.service_type}
       />

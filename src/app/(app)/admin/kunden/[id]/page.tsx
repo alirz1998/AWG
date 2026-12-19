@@ -8,6 +8,7 @@ import MetricoolBrandEditor from '@/components/MetricoolBrandEditor'
 import ViewAsStartForm from '@/components/ViewAsStartForm'
 import { isMissingMetricoolColumn } from '@/lib/content-kalender'
 import { userIsAwgStaff } from '@/lib/view-as-server'
+import { getAuthUser } from '@/lib/auth-session'
 
 export default async function AdminKundeDetailPage({
   params,
@@ -17,16 +18,24 @@ export default async function AdminKundeDetailPage({
   const { id } = await params
   const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) {
     redirect('/login')
   }
 
-  const withMetricool = await supabase
-    .from('companies')
-    .select('id, name, branche, kundennummer, metricool_blog_id')
-    .eq('id', id)
-    .single()
+  const [withMetricool, isStaff, { data: projects }] = await Promise.all([
+    supabase
+      .from('companies')
+      .select('id, name, branche, kundennummer, metricool_blog_id')
+      .eq('id', id)
+      .single(),
+    userIsAwgStaff(supabase, user.id),
+    supabase
+      .from('projects')
+      .select('id, service_type, status')
+      .eq('company_id', id)
+      .order('created_at', { ascending: false }),
+  ])
 
   const metricoolReady = !withMetricool.error || !isMissingMetricoolColumn(withMetricool.error)
   const { data: company } = metricoolReady
@@ -41,13 +50,6 @@ export default async function AdminKundeDetailPage({
     metricoolReady && 'metricool_blog_id' in company && typeof company.metricool_blog_id === 'string'
       ? company.metricool_blog_id
       : null
-  const isStaff = await userIsAwgStaff(supabase, user.id)
-
-  const { data: projects } = await supabase
-    .from('projects')
-    .select('id, service_type, status')
-    .eq('company_id', id)
-    .order('created_at', { ascending: false })
 
   return (
     <div className="mx-auto max-w-2xl p-8">

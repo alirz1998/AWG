@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation'
 import LeadsAdmin from '@/components/LeadsAdmin'
 import { createClient } from '@/lib/supabase/server'
 import { isLeadStatus, type MarketingLead } from '@/lib/marketing-leads'
+import { getAuthUser } from '@/lib/auth-session'
+import { userIsAwgStaff } from '@/lib/view-as-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,17 +19,10 @@ export default async function AdminLeadsPage() {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) redirect('/login')
 
-  const { data: roles } = await supabase
-    .from('user_project_roles')
-    .select('role')
-    .in('role', ['awg_admin', 'awg_team'])
-
-  const isStaff = (roles ?? []).length > 0
+  const isStaff = await userIsAwgStaff(supabase, user.id)
 
   return (
     <div className="mx-auto max-w-2xl p-8">

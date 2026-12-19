@@ -1,5 +1,7 @@
+import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
+import { getAuthUser } from '@/lib/auth-session'
 import { DEMO_COMPANY_ID, DEMO_COMPANY_NAME, getDemoProjects } from '@/lib/demo-customer'
 import { parseViewAsCookie, VIEW_AS_COOKIE, type PortalProject, type ViewAsState, type ViewAsTarget } from '@/lib/view-as'
 
@@ -14,7 +16,8 @@ type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
 type CompanyRelation = { name?: string | null; kundennummer?: string | null } | null
 
-export async function userIsAwgStaff(supabase: SupabaseServerClient, userId: string): Promise<boolean> {
+const loadIsAwgStaff = cache(async (userId: string): Promise<boolean> => {
+  const supabase = await createClient()
   const { data, error } = await supabase
     .from('user_project_roles')
     .select('role')
@@ -24,6 +27,11 @@ export async function userIsAwgStaff(supabase: SupabaseServerClient, userId: str
 
   if (error) return false
   return (data ?? []).length > 0
+})
+
+export async function userIsAwgStaff(supabase: SupabaseServerClient, userId: string): Promise<boolean> {
+  void supabase
+  return loadIsAwgStaff(userId)
 }
 
 function companyFromRelation(value: unknown): CompanyRelation {
@@ -46,19 +54,20 @@ function demoState(): ViewAsState {
 }
 
 async function companyState(supabase: SupabaseServerClient, companyId: string): Promise<ViewAsState | null> {
-  const { data: company } = await supabase
-    .from('companies')
-    .select('id, name, branche, kundennummer')
-    .eq('id', companyId)
-    .maybeSingle()
+  const [{ data: company }, { data: projectRows }] = await Promise.all([
+    supabase
+      .from('companies')
+      .select('id, name, branche, kundennummer')
+      .eq('id', companyId)
+      .maybeSingle(),
+    supabase
+      .from('projects')
+      .select('id, service_type, status, companies(name, kundennummer)')
+      .eq('company_id', companyId)
+      .order('created_at', { ascending: true }),
+  ])
 
   if (!company) return null
-
-  const { data: projectRows } = await supabase
-    .from('projects')
-    .select('id, service_type, status, companies(name, kundennummer)')
-    .eq('company_id', company.id)
-    .order('created_at', { ascending: true })
 
   const projects: PortalProject[] = (projectRows ?? []).map((row) => {
     const related = companyFromRelation(row.companies)
@@ -88,35 +97,36 @@ async function resolveViewAs(supabase: SupabaseServerClient, target: ViewAsTarge
   return companyState(supabase, target.companyId)
 }
 
-async function readViewAsTarget() {
+const readViewAsTarget = cache(async () => {
   const cookieStore = await cookies()
   return parseViewAsCookie(cookieStore.get(VIEW_AS_COOKIE)?.value)
-}
+})
+
+const loadActiveViewAs = cache(async (): Promise<ViewAsState | null> => {
+  const target = await readViewAsTarget()
+  if (!target) return null
+
+  const user = await getAuthUser()
+  if (!user) return null
+  if (!(await loadIsAwgStaff(user.id))) return null
+
+  const client = await createClient()
+  return resolveViewAs(client, target)
+})
 
 // Das Cookie wirkt nur, wenn der eingeloggte Nutzer serverseitig AWG-Staff ist.
 // Für alle anderen wird es ignoriert, auch wenn es im Browser liegt.
 export async function getActiveViewAs(supabase?: SupabaseServerClient): Promise<ViewAsState | null> {
-  const target = await readViewAsTarget()
-  if (!target) return null
-
-  const client = supabase ?? (await createClient())
-  const {
-    data: { user },
-  } = await client.auth.getUser()
-  if (!user) return null
-  if (!(await userIsAwgStaff(client, user.id))) return null
-
-  return resolveViewAs(client, target)
+  void supabase
+  return loadActiveViewAs()
 }
 
-export async function getStaffShell(): Promise<StaffShell | null> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+export const getStaffShell = cache(async (): Promise<StaffShell | null> => {
+  const user = await getAuthUser()
   if (!user) return null
-  if (!(await userIsAwgStaff(supabase, user.id))) return null
+  if (!(await loadIsAwgStaff(user.id))) return null
 
+  const supabase = await createClient()
   const target = await readViewAsTarget()
   const [companies, viewAs] = await Promise.all([
     loadStaffCompanies(supabase),
@@ -124,9 +134,9 @@ export async function getStaffShell(): Promise<StaffShell | null> {
   ])
 
   return { viewAs, companies }
-}
+})
 
-async function loadStaffCompanies(supabase: SupabaseServerClient): Promise<StaffCompanyOption[]> {
+const loadStaffCompanies = cache(async (supabase: SupabaseServerClient): Promise<StaffCompanyOption[]> => {
   const withBlog = await supabase
     .from('companies')
     .select('id, name, metricool_blog_id')
@@ -143,4 +153,4 @@ async function loadStaffCompanies(supabase: SupabaseServerClient): Promise<Staff
     name: company.name,
     linked: typeof company.metricool_blog_id === 'string' && company.metricool_blog_id.trim().length > 0,
   }))
-}
+})

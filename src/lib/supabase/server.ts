@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 
@@ -5,7 +6,8 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder
 const supabaseAnonKey =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'build-time-placeholder-anon-key'
 
-export async function createClient() {
+// Ein Client pro Request: Layout und Page teilen Cookies und Auth-Header.
+export const createClient = cache(async () => {
   const cookieStore = await cookies()
 
   return createServerClient(
@@ -28,4 +30,4 @@ export async function createClient() {
       },
     }
   )
-}
+})

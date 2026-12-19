@@ -1,8 +1,10 @@
+import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import AnsichtRedirect from '@/components/AnsichtRedirect'
 import ContentKalender from '@/components/ContentKalender'
+import { ContentKalenderSkeleton } from '@/components/PortalSkeleton'
 import { ensureSignedIn, loadContentCalendar, parseMonthParam, parseWeekParam } from '@/lib/content-kalender'
 import {
   contentKalenderHref,
@@ -11,17 +13,31 @@ import {
 } from '@/lib/content-kalender-types'
 import { viennaMondayKey } from '@/lib/metricool-model'
 
-export default async function ContentKalenderPage({
+type ContentKalenderSearchParams = Promise<{
+  month?: string
+  week?: string
+  companyId?: string
+  ansicht?: string
+  refresh?: string
+  hinweis?: string
+}>
+
+export default function ContentKalenderPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    month?: string
-    week?: string
-    companyId?: string
-    ansicht?: string
-    refresh?: string
-    hinweis?: string
-  }>
+  searchParams: ContentKalenderSearchParams
+}) {
+  return (
+    <Suspense fallback={<ContentKalenderSkeleton />}>
+      <ContentKalenderPageInner searchParams={searchParams} />
+    </Suspense>
+  )
+}
+
+async function ContentKalenderPageInner({
+  searchParams,
+}: {
+  searchParams: ContentKalenderSearchParams
 }) {
   if (!(await ensureSignedIn())) redirect('/login')
 

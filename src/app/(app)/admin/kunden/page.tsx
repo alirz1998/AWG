@@ -4,22 +4,24 @@ import Link from 'next/link'
 import ViewAsStartForm from '@/components/ViewAsStartForm'
 import { isMissingMetricoolColumn } from '@/lib/content-kalender'
 import { userIsAwgStaff } from '@/lib/view-as-server'
+import { getAuthUser } from '@/lib/auth-session'
 import { btnPrimary, btnSecondary } from '@/lib/ui'
 
 export default async function AdminKundenPage() {
   const supabase = await createClient()
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) {
     redirect('/login')
   }
 
-  const isStaff = await userIsAwgStaff(supabase, user.id)
-
-  const withMetricool = await supabase
-    .from('companies')
-    .select('id, name, branche, kundennummer, metricool_blog_id')
-    .order('created_at', { ascending: false })
+  const [isStaff, withMetricool] = await Promise.all([
+    userIsAwgStaff(supabase, user.id),
+    supabase
+      .from('companies')
+      .select('id, name, branche, kundennummer, metricool_blog_id')
+      .order('created_at', { ascending: false }),
+  ])
 
   const metricoolReady = !withMetricool.error || !isMissingMetricoolColumn(withMetricool.error)
   const { data: companies } = metricoolReady

@@ -1,4 +1,6 @@
+import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
+import { getAuthUser } from '@/lib/auth-session'
 import { DEMO_COMPANY_NAME, getDemoCalendarPosts } from '@/lib/demo-customer'
 import { getMetricoolScheduledPosts, type MetricoolPostsResult } from '@/lib/metricool'
 import { getActiveViewAs } from '@/lib/view-as-server'
@@ -61,25 +63,14 @@ export function isMissingMetricoolColumn(error: { message?: string; code?: strin
 }
 
 export async function ensureSignedIn(): Promise<boolean> {
-  const supabase = await supabaseOrNull()
-  if (!supabase) return false
-  try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-    return Boolean(user)
-  } catch {
-    return false
-  }
+  return Boolean(await getAuthUser())
 }
 
 export async function requireMetricoolStaff(): Promise<{ ok: true } | { ok: false; status: 401 | 403 }> {
+  const user = await getAuthUser()
+  if (!user) return { ok: false, status: 401 }
   const supabase = await supabaseOrNull()
   if (!supabase) return { ok: false, status: 401 }
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return { ok: false, status: 401 }
   const staff = await userIsStaff(supabase)
   if (!staff) return { ok: false, status: 403 }
   return { ok: true }
@@ -93,19 +84,20 @@ export async function loadContentCalendar(input: {
 }): Promise<ContentCalendarLoad> {
   const supabase = await supabaseOrNull()
   if (!supabase) return { unauthorized: true }
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) return { unauthorized: true }
 
-  const isStaff = await userIsStaff(supabase)
+  const [isStaff, canAccess] = await Promise.all([
+    userIsStaff(supabase),
+    userCanAccessContentKalender(supabase),
+  ])
   const month = input.weekMonday ? input.weekMonday.slice(0, 7) : input.month
   const payload = emptyCalendarPayload(month, isStaff)
   const viewAs = isStaff ? await getActiveViewAs(supabase) : null
   payload.preview = viewAs?.mode ?? null
   const requested = input.companyId && UUID.test(input.companyId) ? input.companyId : null
 
-  if (!(await userCanAccessContentKalender(supabase))) {
+  if (!canAccess) {
     payload.unavailable = true
     return { unauthorized: false, payload }
   }
@@ -173,9 +165,12 @@ export async function loadContentCalendar(input: {
   }
 
   payload.linked = true
-  const loadedPosts = await loadMonthWindowPosts(blogId, input.weekMonday ? weekMonthKeys(input.weekMonday) : [month], {
-    refresh: input.refresh === true,
-  })
+  const [loadedPosts, approvals] = await Promise.all([
+    loadMonthWindowPosts(blogId, input.weekMonday ? weekMonthKeys(input.weekMonday) : [month], {
+      refresh: input.refresh === true,
+    }),
+    loadContentApprovals(supabase, selected.id),
+  ])
   if (!loadedPosts.configured) {
     payload.configured = false
     return { unauthorized: false, payload }
@@ -197,7 +192,7 @@ export async function loadContentCalendar(input: {
   }
 
   payload.posts = postsInView(loadedPosts.posts, month, input.weekMonday ?? null)
-  payload.approvals = await loadContentApprovals(supabase, selected.id)
+  payload.approvals = approvals
   payload.error = loadedPosts.error
   return { unauthorized: false, payload }
 }
@@ -292,9 +287,7 @@ export async function saveContentApproval(
 ): Promise<{ ok: true; approval: ContentApproval } | { ok: false; status: number; error: string }> {
   const supabase = await supabaseOrNull()
   if (!supabase) return { ok: false, status: 401, error: 'Nicht angemeldet.' }
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) return { ok: false, status: 401, error: 'Nicht angemeldet.' }
 
   const isStaff = await userIsStaff(supabase)
@@ -377,7 +370,7 @@ async function supabaseOrNull(): Promise<SupabaseServer | null> {
 
 type SupabaseServer = Awaited<ReturnType<typeof createClient>>
 
-async function userIsStaff(supabase: SupabaseServer): Promise<boolean> {
+const userIsStaff = cache(async (supabase: SupabaseServer): Promise<boolean> => {
   const { data, error } = await supabase.rpc('is_awg_staff')
   if (!error && data === true) return true
   if (!error && data === false) return false
@@ -387,7 +380,7 @@ async function userIsStaff(supabase: SupabaseServer): Promise<boolean> {
     .in('role', ['awg_admin', 'awg_team'])
     .limit(1)
   return Array.isArray(roles) && roles.length > 0
-}
+})
 
 async function loadCompanies(
   supabase: SupabaseServer,

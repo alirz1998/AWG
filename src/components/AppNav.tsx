@@ -3,6 +3,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import AwgLogo from '@/components/AwgLogo'
 import LogoutButton from '@/components/LogoutButton'
 import {
   BriefcaseIcon,
@@ -109,8 +110,8 @@ export function AppHeader({
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--hairline)] bg-[var(--background)]/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
       <div className="mx-auto flex min-h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
-        <Link href="/dashboard" className="text-[1.65rem] font-light leading-none tracking-[0.12em] text-white" aria-label="AWG Übersicht">
-          AWG
+        <Link href="/dashboard" className="inline-flex items-center" aria-label="AWG Übersicht">
+          <AwgLogo className="h-7 w-auto sm:h-8" />
         </Link>
         <nav aria-label="Hauptnavigation" className="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex">
           {links.map((link) => {
@@ -122,7 +123,6 @@ export function AppHeader({
               <Link
                 key={link.href}
                 href={link.href}
-                prefetch={false}
                 aria-current={active ? 'page' : undefined}
                 className={`inline-flex min-h-10 items-center px-2.5 text-sm transition ${
                   active ? 'font-medium text-white underline decoration-white underline-offset-8' : 'text-[var(--muted)] hover:text-white'
@@ -244,7 +244,7 @@ export function BottomTabBar({ shell }: { shell: PortalShell }) {
             }
             return (
               <li key={tab.id}>
-                <Link href={tab.href} prefetch={false} aria-current={active ? 'page' : undefined} className={className}>
+                <Link href={tab.href} aria-current={active ? 'page' : undefined} className={className}>
                   <TabIcon id={tab.id} className="h-5 w-5" />
                   {tab.label}
                 </Link>

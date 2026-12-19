@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import AwgLogo from '@/components/AwgLogo'
 import { createClient } from '@/lib/supabase/client'
 
 export default function LoginPage() {
@@ -35,7 +36,7 @@ export default function LoginPage() {
         onSubmit={handleLogin}
         className="relative w-full max-w-sm space-y-4 rounded-3xl border border-[var(--hairline)] bg-[var(--card)] p-8"
       >
-        <p className="text-center text-[1.8rem] font-light tracking-[0.14em] text-white">AWG</p>
+        <AwgLogo className="mx-auto h-10 w-auto" />
         <h1 className="text-2xl font-light text-white">Anmelden</h1>
 
         <div>

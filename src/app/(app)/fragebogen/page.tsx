@@ -3,16 +3,14 @@ import { redirect } from 'next/navigation'
 import FragebogenForm from '@/components/FragebogenForm'
 import PreviewQuestionnaire from '@/components/PreviewQuestionnaire'
 import { createClient } from '@/lib/supabase/server'
+import { getAuthUser } from '@/lib/auth-session'
 import { getDemoOverview } from '@/lib/demo-customer'
 import { getQuestionnaireAnswers } from '@/lib/project-overview'
 import { getActiveViewAs } from '@/lib/view-as-server'
+import { PortalSkeleton } from '@/components/PortalSkeleton'
 
 function FragebogenFallback() {
-  return (
-    <div className="mx-auto max-w-2xl px-4 py-8 sm:px-8">
-      <p className="text-sm text-white/60">Lädt...</p>
-    </div>
-  )
+  return <PortalSkeleton cards={3} />
 }
 
 export default async function FragebogenPage({
@@ -22,9 +20,7 @@ export default async function FragebogenPage({
 }) {
   const { project: projectParam } = await searchParams
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getAuthUser()
   if (!user) redirect('/login')
 
   const viewAs = await getActiveViewAs(supabase)
