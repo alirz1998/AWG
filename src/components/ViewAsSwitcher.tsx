@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { usePathname } from 'next/navigation'
 import type { ViewAsState } from '@/lib/view-as'
 import { DEMO_COMPANY_NAME } from '@/lib/demo-customer'
 
@@ -43,6 +44,7 @@ export default function ViewAsSwitcher({
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLElement>(null)
   const listId = useId()
+  const editorial = usePathname() === '/dashboard'
   const customerActive = viewAs !== null
   const demo = viewAs?.mode === 'demo'
   const firstLinked = companies.find((company) => company.linked)
@@ -82,13 +84,28 @@ export default function ViewAsSwitcher({
   }, [open])
 
   const segment = 'inline-flex min-h-10 items-center px-3 text-sm font-medium transition'
-  const selected = 'rounded-full bg-white text-[#2a2920]'
-  const idle = 'rounded-full text-white/80 hover:text-white'
+  const selected = editorial ? 'rounded-full bg-[var(--awg-dark)] text-white' : 'rounded-full bg-white text-[#2a2920]'
+  const idle = editorial
+    ? 'rounded-full text-[var(--awg-dark)]/70 hover:text-[var(--awg-dark)]'
+    : 'rounded-full text-white/80 hover:text-white'
 
   return (
-    <header ref={rootRef} className="sticky top-0 z-40 border-b border-white/10 bg-[var(--background)]/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+    <header
+      ref={rootRef}
+      className={`sticky top-0 z-40 pt-[env(safe-area-inset-top)] backdrop-blur-md ${
+        editorial
+          ? 'border-b border-[var(--awg-hairline)] bg-[var(--awg-canvas)]/95'
+          : 'border-b border-white/10 bg-[var(--background)]/95'
+      }`}
+    >
       <div className="flex items-center justify-end px-3 py-2 sm:px-5">
-        <div className="inline-flex max-w-full items-center rounded-full bg-[var(--field)] p-1" role="group" aria-label="Arbeitsmodus">
+        <div
+          className={`inline-flex max-w-full items-center rounded-full p-1 ${
+            editorial ? 'bg-[var(--awg-canvas-muted)]' : 'bg-[var(--field)]'
+          }`}
+          role="group"
+          aria-label="Arbeitsmodus"
+        >
           <form action="/api/admin/view-as" method="POST" className="shrink-0">
             <input type="hidden" name="action" value="stop" />
             <button type="submit" className={`${segment} ${customerActive ? idle : selected}`} aria-pressed={!customerActive}>
@@ -96,11 +113,15 @@ export default function ViewAsSwitcher({
             </button>
           </form>
 
-          <div className={`flex min-w-0 items-stretch overflow-hidden rounded-full ${customerActive ? 'bg-white text-[#2a2920]' : ''}`}>
+          <div
+            className={`flex min-w-0 items-stretch overflow-hidden rounded-full ${
+              customerActive ? (editorial ? 'bg-[var(--awg-dark)] text-white' : 'bg-white text-[#2a2920]') : ''
+            }`}
+          >
             {customerActive ? (
               <button
                 type="button"
-                className={`${segment} min-w-0 rounded-none bg-transparent text-[#2a2920]`}
+                className={`${segment} min-w-0 rounded-none bg-transparent ${editorial ? 'text-white' : 'text-[#2a2920]'}`}
                 aria-expanded={open}
                 aria-controls={listId}
                 onClick={() => setOpen((value) => !value)}
@@ -115,7 +136,7 @@ export default function ViewAsSwitcher({
             <button
               type="button"
               className={`inline-flex min-h-10 w-9 shrink-0 items-center justify-center text-base ${
-                customerActive ? 'text-[#2a2920]' : 'text-white/80'
+                customerActive ? (editorial ? 'text-white' : 'text-[#2a2920]') : editorial ? 'text-[var(--awg-dark)]/70' : 'text-white/80'
               }`}
               aria-label="Kundenfirma wählen"
               aria-expanded={open}

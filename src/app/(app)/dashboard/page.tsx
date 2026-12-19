@@ -2,20 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import NavMenu from '@/components/NavMenu'
-import DashboardCard, { AnimatedNumber } from '@/components/DashboardCard'
-import {
-  UsersIcon,
-  FolderIcon,
-  BriefcaseIcon,
-  TargetIcon,
-  FileIcon,
-  LinkIcon,
-  ClockIcon,
-  CalendarIcon,
-  KeyIcon,
-  HashIcon,
-  MessageIcon,
-} from '@/components/icons'
+import DashboardCard from '@/components/DashboardCard'
 import { STAFF_NAV_ITEMS, getClientNavItems } from '@/lib/navigation'
 import { SERVICE_LABELS } from '@/lib/labels'
 import { QUESTIONNAIRE_QUESTIONS, countAnsweredFromRows } from '@/lib/questionnaire'
@@ -23,6 +10,7 @@ import { hasDeadlines, hasCalendar } from '@/lib/project-features'
 import { getUpcomingEvents, countEventsWithinDays } from '@/lib/calendar-overview'
 import { getDemoSnapshot } from '@/lib/demo-customer'
 import { getActiveViewAs } from '@/lib/view-as-server'
+import { userCanAccessContentKalender } from '@/lib/content-kalender-access-server'
 
 export default async function DashboardPage({
   searchParams,
@@ -53,6 +41,7 @@ export default async function DashboardPage({
 
   const vorname = user.user_metadata?.vorname as string | undefined
   const displayName = viewAs?.mode === 'demo' ? 'Lena' : vorname || user.email
+  const showContentKalender = await userCanAccessContentKalender(supabase)
 
   if (isStaff) {
     const [
@@ -75,64 +64,43 @@ export default async function DashboardPage({
     const nextMeeting = upcomingEvents.find((e) => e.type === 'meeting') ?? null
 
     return (
-      <div className="mx-auto flex min-h-[80vh] max-w-2xl flex-col p-8">
-        <div className="mb-8">
-          <NavMenu items={STAFF_NAV_ITEMS} />
-        </div>
-        <h1 className="mb-1 text-center text-2xl font-light">Willkommen, {displayName}</h1>
-        <p className="mb-2 text-center text-sm text-white/70">Du bist als AWG-Team eingeloggt.</p>
-        <Link href="/profil" className="mb-8 block text-center text-xs text-white/50 underline">
-          Profil bearbeiten
-        </Link>
+      <DashboardShell navItems={STAFF_NAV_ITEMS}>
+        <DashboardHeader
+          kicker="AWG Team"
+          title={`Willkommen, ${displayName}`}
+          subtitle="Kunden, Projekte und anstehende Termine auf einen Blick."
+        />
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <DashboardCard href="/admin/kunden" icon={<UsersIcon className="h-5 w-5" />} accent="bg-sky-400/20 text-sky-300" delay={0}>
-            <span className="text-2xl font-light"><AnimatedNumber value={companiesCount ?? 0} delay={0} /></span>
-            <span className="text-xs text-white/70">Kunden</span>
-          </DashboardCard>
-
-          <DashboardCard href="/admin/projekte" icon={<FolderIcon className="h-5 w-5" />} accent="bg-emerald-400/20 text-emerald-300" delay={80}>
-            <span className="text-2xl font-light"><AnimatedNumber value={projectsCount ?? 0} delay={80} /></span>
-            <span className="text-xs text-white/70">Projekte</span>
-          </DashboardCard>
-
-          <DashboardCard href="/admin/projekte" icon={<TargetIcon className="h-5 w-5" />} accent="bg-amber-400/20 text-amber-300" delay={160}>
-            <span className="text-2xl font-light"><AnimatedNumber value={activeProjectsCount ?? 0} delay={160} /></span>
-            <span className="text-xs text-white/70">Laufende Projekte</span>
-          </DashboardCard>
-
-          <DashboardCard href="/admin/team" icon={<BriefcaseIcon className="h-5 w-5" />} accent="bg-violet-400/20 text-violet-300" delay={240}>
-            <span className="text-2xl font-light"><AnimatedNumber value={teamCount} delay={240} /></span>
-            <span className="text-xs text-white/70">Team-Mitglieder</span>
-          </DashboardCard>
-
-          <DashboardCard href="/admin/termine" icon={<CalendarIcon className="h-5 w-5" />} accent="bg-teal-400/20 text-teal-300" delay={320}>
-            <span className="text-2xl font-light"><AnimatedNumber value={upcomingCount} delay={320} /></span>
-            <span className="text-xs text-white/70">Kalender (14 Tage)</span>
-          </DashboardCard>
-
-          <DashboardCard
-            href={nextMeeting ? `/admin/projekte/${nextMeeting.projectId}` : '/admin/meetings'}
-            icon={<MessageIcon className="h-5 w-5" />}
-            accent="bg-rose-400/20 text-rose-300"
-            delay={400}
-          >
-            {nextMeeting ? (
-              <>
-                <span className="text-lg font-light">
-                  {new Date(nextMeeting.date).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' })}
-                </span>
-                <span className="truncate text-xs text-white/70">{nextMeeting.company}</span>
-              </>
-            ) : (
-              <>
-                <span className="text-lg font-light">—</span>
-                <span className="text-xs text-white/70">Kein Meeting geplant</span>
-              </>
-            )}
-          </DashboardCard>
-        </div>
-      </div>
+        <section className="mt-10">
+          <SectionLabel>Kennzahlen</SectionLabel>
+          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
+            <DashboardCard href="/admin/kunden" label="Kunden">
+              {companiesCount ?? 0}
+            </DashboardCard>
+            <DashboardCard href="/admin/projekte" label="Projekte">
+              {projectsCount ?? 0}
+            </DashboardCard>
+            <DashboardCard href="/admin/projekte" label="Laufende Projekte">
+              {activeProjectsCount ?? 0}
+            </DashboardCard>
+            <DashboardCard href="/admin/team" label="Team">
+              {teamCount}
+            </DashboardCard>
+            <DashboardCard href="/admin/termine" label="Kalender" hint="Nächste 14 Tage">
+              {upcomingCount}
+            </DashboardCard>
+            <DashboardCard
+              href={nextMeeting ? `/admin/projekte/${nextMeeting.projectId}` : '/admin/meetings'}
+              label="Nächstes Meeting"
+              hint={nextMeeting ? nextMeeting.company : 'Kein Meeting geplant'}
+            >
+              {nextMeeting
+                ? new Date(nextMeeting.date).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' })
+                : '—'}
+            </DashboardCard>
+          </div>
+        </section>
+      </DashboardShell>
     )
   }
 
@@ -154,13 +122,13 @@ export default async function DashboardPage({
 
   if (projectRoles.length === 0) {
     return (
-      <div className="mx-auto max-w-2xl p-8">
-        <p className="text-sm text-white/70">
+      <DashboardShell navItems={[]}>
+        <p className="max-w-xl text-sm leading-relaxed text-[var(--awg-muted-strong)]">
           {viewAs
             ? `${viewAs.companyName} hat noch kein Projekt. Die Kunden-Ansicht bleibt leer, bis ein Projekt angelegt ist.`
             : 'Dein Konto ist noch keinem Projekt zugewiesen. Bitte wende dich an dein AWG-Kontakt.'}
         </p>
-      </div>
+      </DashboardShell>
     )
   }
 
@@ -226,27 +194,35 @@ export default async function DashboardPage({
 
   const answeredCount = demoSnapshot ? demoSnapshot.answeredCount : countAnsweredFromRows(answerRows)
   const totalQuestions = QUESTIONNAIRE_QUESTIONS.length
+  const questionnaireOpen = answeredCount < totalQuestions
 
   return (
-    <div className="mx-auto flex min-h-[80vh] max-w-2xl flex-col p-8">
-      <div className="mb-8">
-        <NavMenu items={getClientNavItems(project.id, project.service_type, project.companies.id)} />
+    <DashboardShell
+      navItems={getClientNavItems(project.id, project.service_type, project.companies.id, showContentKalender)}
+    >
+      <DashboardHeader
+        kicker={project.companies.name}
+        title={`Willkommen, ${displayName}`}
+        subtitle={SERVICE_LABELS[project.service_type] ?? project.service_type}
+        meta={project.companies.kundennummer ? `Kundennummer ${project.companies.kundennummer}` : undefined}
+      />
+
+      <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <Link href={`/projekt/${project.id}`} className="text-[var(--awg-olive)] underline decoration-[var(--awg-hairline)] underline-offset-4">
+          Projekt im Detail ansehen
+        </Link>
+        {showContentKalender ? (
+          <Link
+            href={`/content-kalender?companyId=${project.companies.id}`}
+            className="text-[var(--awg-olive)] underline decoration-[var(--awg-hairline)] underline-offset-4"
+          >
+            Content-Kalender öffnen
+          </Link>
+        ) : null}
       </div>
 
-      <p className="text-center text-sm text-white/70">{project.companies.name}</p>
-      <h1 className="mb-1 text-center text-2xl font-light">Willkommen, {displayName}</h1>
-      <p className="text-center text-sm text-white/70">
-        {SERVICE_LABELS[project.service_type] ?? project.service_type}
-      </p>
-      <Link href="/profil" className="block text-center text-xs text-white/50 underline">
-        Profil bearbeiten
-      </Link>
-      <Link href={`/projekt/${project.id}`} className="mb-6 mt-2 block text-center text-sm text-white/70 underline">
-        Projekt im Detail ansehen
-      </Link>
-
       {projectRoles.length > 1 && (
-        <div className="mb-6 flex flex-wrap justify-center gap-2">
+        <div className="mt-6 flex flex-wrap gap-2">
           {projectRoles.map((r) => {
             const p = r.projects as unknown as { id: string; service_type: string }
             const isActive = p.id === project.id
@@ -254,8 +230,10 @@ export default async function DashboardPage({
               <Link
                 key={p.id}
                 href={`/dashboard?project=${p.id}`}
-                className={`rounded-full border px-3 py-1.5 text-sm font-medium transition active:scale-95 ${
-                  isActive ? 'border-white bg-[var(--field)]' : 'border-white/30'
+                className={`rounded-full border px-3 py-1.5 text-sm transition active:scale-95 ${
+                  isActive
+                    ? 'border-[var(--awg-dark)] bg-[var(--awg-dark)] text-white'
+                    : 'border-[var(--awg-hairline)] bg-white text-[var(--awg-dark)]'
                 }`}
               >
                 {SERVICE_LABELS[p.service_type] ?? p.service_type}
@@ -265,87 +243,103 @@ export default async function DashboardPage({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {showsDeadlines && (
+      <section className="mt-10">
+        <SectionLabel>Projektstand</SectionLabel>
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
+          {showsDeadlines && (
+            <DashboardCard
+              href={`/projekt/deadlines?project=${project.id}`}
+              label="Nächste Deadline"
+              hint={nextDeadline ? nextDeadline.title : 'Keine Deadline'}
+            >
+              {nextDeadline ? new Date(nextDeadline.due_date).toLocaleDateString('de-AT') : '—'}
+            </DashboardCard>
+          )}
+
+          {showsCalendar && (
+            <DashboardCard
+              href={`/projekt/kalender?project=${project.id}`}
+              label="Nächster Termin"
+              hint={nextEntry ? nextEntry.title : 'Kein Termin geplant'}
+            >
+              {nextEntry
+                ? new Date(nextEntry.scheduled_at).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' })
+                : '—'}
+            </DashboardCard>
+          )}
+
           <DashboardCard
-            href={`/projekt/deadlines?project=${project.id}`}
-            icon={<ClockIcon className="h-5 w-5" />}
-            accent="bg-sky-400/20 text-sky-300"
-            delay={0}
+            href={`/fragebogen?project=${project.id}`}
+            label="Zielgruppenanalyse"
+            hint={questionnaireOpen ? 'Noch offen' : 'Vollständig'}
           >
-            {nextDeadline ? (
-              <>
-                <span className="text-lg font-light">
-                  {new Date(nextDeadline.due_date).toLocaleDateString('de-AT')}
-                </span>
-                <span className="truncate text-xs text-white/70">{nextDeadline.title}</span>
-              </>
-            ) : (
-              <>
-                <span className="text-lg font-light">—</span>
-                <span className="text-xs text-white/70">Keine Deadline</span>
-              </>
-            )}
+            {answeredCount}
+            <span className="text-[var(--awg-muted)]">/{totalQuestions}</span>
           </DashboardCard>
-        )}
 
-        {showsCalendar && (
-          <DashboardCard
-            href={`/projekt/kalender?project=${project.id}`}
-            icon={<CalendarIcon className="h-5 w-5" />}
-            accent="bg-sky-400/20 text-sky-300"
-            delay={0}
-          >
-            {nextEntry ? (
-              <>
-                <span className="text-lg font-light">
-                  {new Date(nextEntry.scheduled_at).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' })}
-                </span>
-                <span className="truncate text-xs text-white/70">{nextEntry.title}</span>
-              </>
-            ) : (
-              <>
-                <span className="text-lg font-light">—</span>
-                <span className="text-xs text-white/70">Kein Termin geplant</span>
-              </>
-            )}
+          <DashboardCard href={`/projekt/dokumente?project=${project.id}`} label="Dokumente">
+            {docsCount ?? 0}
           </DashboardCard>
-        )}
 
-        <DashboardCard
-          href={`/fragebogen?project=${project.id}`}
-          icon={<TargetIcon className="h-5 w-5" />}
-          accent="bg-emerald-400/20 text-emerald-300"
-          delay={80}
-          badge={answeredCount < totalQuestions}
-        >
-          <span className="text-2xl font-light">
-            <AnimatedNumber value={answeredCount} delay={80} />
-            <span className="text-white/50">/{totalQuestions}</span>
-          </span>
-          <span className="text-xs text-white/70">Zielgruppenanalyse</span>
-        </DashboardCard>
+          <DashboardCard href={`/projekt/links?project=${project.id}`} label="Links">
+            {linksCount ?? 0}
+          </DashboardCard>
 
-        <DashboardCard href={`/projekt/dokumente?project=${project.id}`} icon={<FileIcon className="h-5 w-5" />} accent="bg-amber-400/20 text-amber-300" delay={160}>
-          <span className="text-2xl font-light"><AnimatedNumber value={docsCount ?? 0} delay={160} /></span>
-          <span className="text-xs text-white/70">Dokumente</span>
-        </DashboardCard>
+          <DashboardCard href={`/projekt/zugangsdaten?project=${project.id}`} label="Zugangsdaten">
+            {credentialsCount ?? 0}
+          </DashboardCard>
+        </div>
+      </section>
+    </DashboardShell>
+  )
+}
 
-        <DashboardCard href={`/projekt/links?project=${project.id}`} icon={<LinkIcon className="h-5 w-5" />} accent="bg-violet-400/20 text-violet-300" delay={240}>
-          <span className="text-2xl font-light"><AnimatedNumber value={linksCount ?? 0} delay={240} /></span>
-          <span className="text-xs text-white/70">Links</span>
-        </DashboardCard>
-
-        <DashboardCard href={`/projekt/zugangsdaten?project=${project.id}`} icon={<KeyIcon className="h-5 w-5" />} accent="bg-teal-400/20 text-teal-300" delay={320}>
-          <span className="text-2xl font-light"><AnimatedNumber value={credentialsCount ?? 0} delay={320} /></span>
-          <span className="text-xs text-white/70">Zugangsdaten</span>
-        </DashboardCard>
-
-        <DashboardCard href={`/projekt?project=${project.id}`} icon={<HashIcon className="h-5 w-5" />} accent="bg-rose-400/20 text-rose-300" delay={400}>
-          <span className="text-lg font-light">{project.companies.kundennummer ?? '—'}</span>
-          <span className="text-xs text-white/70">Kundennummer</span>
-        </DashboardCard>
+function DashboardShell({
+  navItems,
+  children,
+}: {
+  navItems: Parameters<typeof NavMenu>[0]['items']
+  children: React.ReactNode
+}) {
+  return (
+    <div className="mx-auto flex min-h-[80vh] w-full max-w-5xl flex-col px-4 pb-16 pt-6 sm:px-8 sm:pt-10">
+      <div className="mb-8 flex items-center justify-between gap-4">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/AWG_logo_braun.png" alt="AWG" className="h-8 w-auto sm:h-9" />
+        {navItems.length > 0 ? <NavMenu items={navItems} /> : null}
       </div>
+      {children}
     </div>
   )
+}
+
+function DashboardHeader({
+  kicker,
+  title,
+  subtitle,
+  meta,
+}: {
+  kicker: string
+  title: string
+  subtitle: string
+  meta?: string
+}) {
+  return (
+    <header className="max-w-2xl">
+      <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--awg-muted)]">{kicker}</p>
+      <h1 className="mt-3 text-3xl font-light tracking-tight text-[var(--awg-dark)] sm:text-4xl">{title}</h1>
+      <p className="mt-3 text-sm leading-relaxed text-[var(--awg-muted-strong)] sm:text-base">{subtitle}</p>
+      {meta ? <p className="mt-1 text-sm text-[var(--awg-muted)]">{meta}</p> : null}
+      <Link
+        href="/profil"
+        className="mt-4 inline-block text-sm text-[var(--awg-olive)] underline decoration-[var(--awg-hairline)] underline-offset-4"
+      >
+        Profil bearbeiten
+      </Link>
+    </header>
+  )
+}
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return <h2 className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--awg-muted)]">{children}</h2>
 }

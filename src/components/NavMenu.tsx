@@ -42,41 +42,41 @@ export default function NavMenu({ items }: { items: NavItem[] }) {
   }, [open])
 
   return (
-    <div ref={containerRef} className="relative flex justify-center">
+    <div ref={containerRef} className="relative flex justify-end">
       <button
         onClick={() => setOpen((v) => !v)}
         aria-label={open ? 'Menü schließen' : 'Menü öffnen'}
         aria-expanded={open}
-        className="flex h-10 w-14 items-center justify-center rounded-full bg-[var(--card)] shadow-sm transition active:scale-90 active:brightness-90"
+        className="flex h-10 w-12 items-center justify-center rounded-full border border-[var(--awg-hairline)] bg-white shadow-sm transition active:scale-90"
       >
         {open ? (
-          <span className="text-lg leading-none">✕</span>
+          <span className="text-lg leading-none text-[var(--awg-dark)]">✕</span>
         ) : (
           <span className="flex flex-col gap-1">
-            <span className="block h-0.5 w-5 bg-white" />
-            <span className="block h-0.5 w-5 bg-white" />
-            <span className="block h-0.5 w-5 bg-white" />
+            <span className="block h-0.5 w-5 bg-[var(--awg-dark)]" />
+            <span className="block h-0.5 w-5 bg-[var(--awg-dark)]" />
+            <span className="block h-0.5 w-5 bg-[var(--awg-dark)]" />
           </span>
         )}
       </button>
 
       {open && (
-        <div className="absolute top-14 z-20 max-h-[75vh] w-64 overflow-y-auto rounded-3xl bg-[var(--card)] p-4 shadow-lg">
-          <nav className="flex flex-col gap-1 text-center">
+        <div className="absolute right-0 top-12 z-20 max-h-[75vh] w-64 overflow-y-auto rounded-3xl border border-[var(--awg-hairline)] bg-white p-4 shadow-lg">
+          <nav className="flex flex-col gap-1 text-left">
             {groups.map((section, i) =>
               section.group ? (
                 <details key={section.group} className="group w-full">
-                  <summary className="flex cursor-pointer list-none items-center justify-between rounded-2xl px-4 py-2.5 text-sm font-medium marker:content-none transition active:scale-95 hover:bg-[var(--surface)]">
+                  <summary className="flex cursor-pointer list-none items-center justify-between rounded-2xl px-4 py-2.5 text-sm font-medium text-[var(--awg-dark)] marker:content-none transition hover:bg-[var(--awg-canvas-muted)]">
                     <span>{section.group}</span>
-                    <span className="inline-block text-white/40 transition-transform group-open:rotate-90">▸</span>
+                    <span className="inline-block text-[var(--awg-muted)] transition-transform group-open:rotate-90">▸</span>
                   </summary>
-                  <div className="flex flex-col items-center gap-1 pb-1 pt-1">
+                  <div className="flex flex-col gap-1 pb-1 pt-1">
                     {section.items.map((item) => (
                       <Link
                         key={item.href}
                         href={item.href}
                         onClick={() => setOpen(false)}
-                        className="block w-full rounded-2xl px-4 py-2.5 text-sm font-medium transition active:scale-95 hover:bg-[var(--surface)] active:bg-[var(--surface)]"
+                        className="block w-full rounded-2xl px-4 py-2.5 text-sm font-medium text-[var(--awg-dark)] transition hover:bg-[var(--awg-canvas-muted)]"
                       >
                         {item.label}
                       </Link>
@@ -84,13 +84,13 @@ export default function NavMenu({ items }: { items: NavItem[] }) {
                   </div>
                 </details>
               ) : (
-                <div key={i} className="flex w-full flex-col items-center gap-1">
+                <div key={i} className="flex w-full flex-col gap-1">
                   {section.items.map((item) => (
                     <Link
                       key={item.href}
                       href={item.href}
                       onClick={() => setOpen(false)}
-                      className="block w-full rounded-2xl px-4 py-2.5 text-sm font-medium transition active:scale-95 hover:bg-[var(--surface)] active:bg-[var(--surface)]"
+                      className="block w-full rounded-2xl px-4 py-2.5 text-sm font-medium text-[var(--awg-dark)] transition hover:bg-[var(--awg-canvas-muted)]"
                     >
                       {item.label}
                     </Link>
@@ -99,8 +99,8 @@ export default function NavMenu({ items }: { items: NavItem[] }) {
               )
             )}
           </nav>
-          <div className="mt-2 border-t border-white/10 pt-3 text-center">
-            <LogoutButton />
+          <div className="mt-2 border-t border-[var(--awg-hairline)] pt-3">
+            <LogoutButton tone="editorial" />
           </div>
         </div>
       )}

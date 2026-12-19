@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { STAFF_NAV_ITEMS, getClientNavItems, type NavItem } from '@/lib/navigation'
 import { ROLE_LABELS, SERVICE_LABELS } from '@/lib/labels'
 import { searchDocumentsAndLinks } from '@/lib/assistant-search'
+import { userCanAccessContentKalender } from '@/lib/content-kalender-access-server'
 
 const MODEL = 'claude-sonnet-5'
 const MAX_TOOL_ROUNDS = 4
@@ -64,7 +65,12 @@ export async function POST(request: Request) {
         service_type: string
         companies: { id: string; name: string }
       }
-      navItems = getClientNavItems(project.id, project.service_type, project.companies.id)
+      navItems = getClientNavItems(
+        project.id,
+        project.service_type,
+        project.companies.id,
+        await userCanAccessContentKalender(supabase),
+      )
       contextLines.push(
         `Der Nutzer ist Kunde bei "${project.companies.name}", Rolle: ${
           ROLE_LABELS[selected.role] ?? selected.role

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080" role="img" aria-label="Quadrat 1:1">
+  <rect width="1080" height="1080" fill="#7c7965"/>
+  <rect x="36" y="36" width="1008" height="1008" fill="none" stroke="#f4efe4" stroke-width="8"/>
+  <text x="540" y="120" text-anchor="middle" font-family="Georgia, serif" font-size="64" fill="#f4efe4">1:1 Quadrat</text>
+  <text x="540" y="980" text-anchor="middle" font-family="Georgia, serif" font-size="44" fill="#f4efe4">Unterer Rand sichtbar</text>
+</svg>

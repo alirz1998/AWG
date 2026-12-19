@@ -33,6 +33,12 @@ export async function GET(request: NextRequest) {
   if (loaded.unauthorized) {
     return NextResponse.json({ error: 'Nicht angemeldet.' }, { status: 401, headers: PRIVATE })
   }
+  if (loaded.payload.unavailable) {
+    return NextResponse.json(
+      { error: 'Der Content-Kalender ist für dieses Konto nicht freigeschaltet.' },
+      { status: 403, headers: PRIVATE },
+    )
+  }
   return NextResponse.json(loaded.payload, { headers: PRIVATE })
 }
 

@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { DEMO_COMPANY_NAME, getDemoCalendarPosts } from '@/lib/demo-customer'
 import { getMetricoolScheduledPosts, type MetricoolPostsResult } from '@/lib/metricool'
 import { getActiveViewAs } from '@/lib/view-as-server'
+import { userCanAccessContentKalender } from '@/lib/content-kalender-access-server'
 import {
   isValidDateKey,
   isValidMonth,
@@ -103,6 +104,11 @@ export async function loadContentCalendar(input: {
   const viewAs = isStaff ? await getActiveViewAs(supabase) : null
   payload.preview = viewAs?.mode ?? null
   const requested = input.companyId && UUID.test(input.companyId) ? input.companyId : null
+
+  if (!(await userCanAccessContentKalender(supabase))) {
+    payload.unavailable = true
+    return { unauthorized: false, payload }
+  }
 
   if (viewAs?.mode === 'demo' && !requested) {
     payload.demo = true
@@ -292,6 +298,9 @@ export async function saveContentApproval(
   if (!user) return { ok: false, status: 401, error: 'Nicht angemeldet.' }
 
   const isStaff = await userIsStaff(supabase)
+  if (!(await userCanAccessContentKalender(supabase))) {
+    return { ok: false, status: 403, error: 'Der Content-Kalender ist für dieses Konto nicht freigeschaltet.' }
+  }
   const access = await companyAccess(supabase, input.companyId, isStaff)
   if (access === 'missing') return { ok: false, status: 404, error: 'Diese Firma wurde nicht gefunden.' }
   if (access === 'forbidden') return { ok: false, status: 403, error: 'Kein Zugriff auf diese Firma.' }

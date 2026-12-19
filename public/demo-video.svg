@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-label="Video 16:9">
+  <rect width="1920" height="1080" fill="#2a2920"/>
+  <rect x="36" y="36" width="1848" height="1008" fill="none" stroke="#f4efe4" stroke-width="8"/>
+  <text x="960" y="140" text-anchor="middle" font-family="Georgia, serif" font-size="72" fill="#f4efe4">16:9 Video</text>
+  <text x="80" y="560" font-family="Georgia, serif" font-size="40" fill="#f4efe4">Linker Rand</text>
+  <text x="1840" y="560" text-anchor="end" font-family="Georgia, serif" font-size="40" fill="#f4efe4">Rechter Rand</text>
+</svg>

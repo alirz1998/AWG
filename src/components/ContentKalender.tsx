@@ -966,12 +966,13 @@ function Thumb({
   className?: string
 }) {
   const image = previewImage(post.media)
+  const video = post.media.find((url) => isVideoUrl(url))
   const format = postFormat(post)
   const [failed, setFailed] = useState(false)
   const ratioClass = ratio === 'portrait' ? 'aspect-[4/5]' : 'aspect-square'
 
   return (
-    <span className={`relative block overflow-hidden bg-[#3a3830] ${ratioClass} ${className ?? ''}`}>
+    <span className={`relative flex items-center justify-center overflow-hidden bg-[#3a3830] ${ratioClass} ${className ?? ''}`}>
       {image && !failed ? (
         // Beliebige https-Hosts von Metricool; next/image bräuchte eine feste Hostliste.
         // eslint-disable-next-line @next/next/no-img-element
@@ -979,7 +980,16 @@ function Thumb({
           src={image}
           alt=""
           referrerPolicy="no-referrer"
-          className="h-full w-full object-cover"
+          className="max-h-full max-w-full object-contain"
+          onError={() => setFailed(true)}
+        />
+      ) : video && !failed ? (
+        <video
+          muted
+          playsInline
+          preload="metadata"
+          src={video}
+          className="max-h-full max-w-full object-contain"
           onError={() => setFailed(true)}
         />
       ) : (
@@ -1437,30 +1447,35 @@ function GalleryButton({
 
 function GallerySlide({ url }: { url: string }) {
   const [failed, setFailed] = useState(false)
+  const frame = 'flex h-[45dvh] w-full items-center justify-center md:h-[min(70vh,36rem)]'
   if (failed) {
-    return <div className="flex aspect-[4/5] max-h-[45dvh] w-full items-center justify-center bg-[#3a3830] text-white/35 md:max-h-[70vh]" />
+    return <div className={`${frame} bg-[#3a3830] text-white/35`} />
   }
   if (isVideoUrl(url)) {
     return (
-      <video
-        controls
-        preload="metadata"
-        src={url}
-        className="aspect-[4/5] max-h-[45dvh] w-full max-w-full bg-black object-cover md:max-h-[70vh]"
-        onError={() => setFailed(true)}
-      />
+      <div className={`${frame} bg-black`}>
+        <video
+          controls
+          preload="metadata"
+          src={url}
+          className="max-h-full max-w-full object-contain"
+          onError={() => setFailed(true)}
+        />
+      </div>
     )
   }
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={url}
-      alt=""
-      draggable={false}
-      referrerPolicy="no-referrer"
-      className="aspect-[4/5] max-h-[45dvh] w-full max-w-full object-cover md:max-h-[70vh]"
-      onError={() => setFailed(true)}
-    />
+    <div className={`${frame} bg-[#3a3830]`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={url}
+        alt=""
+        draggable={false}
+        referrerPolicy="no-referrer"
+        className="max-h-full max-w-full object-contain"
+        onError={() => setFailed(true)}
+      />
+    </div>
   )
 }
 
@@ -1469,29 +1484,33 @@ function HeroMedia({ post, image, video }: { post: MetricoolPost; image: string 
   const format = postFormat(post)
   if (image && !failed) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={image}
-        alt=""
-        referrerPolicy="no-referrer"
-        className="aspect-[4/5] max-h-[45dvh] w-full rounded-2xl object-cover md:max-h-[70vh]"
-        onError={() => setFailed(true)}
-      />
+      <div className="flex max-h-[45dvh] w-full items-center justify-center overflow-hidden rounded-2xl bg-[#3a3830] md:max-h-[70vh]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={image}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="max-h-[45dvh] w-auto max-w-full object-contain md:max-h-[70vh]"
+          onError={() => setFailed(true)}
+        />
+      </div>
     )
   }
   if (video && !failed) {
     return (
-      <video
-        controls
-        preload="metadata"
-        src={video}
-        className="aspect-[4/5] max-h-[45dvh] w-full rounded-2xl bg-black object-cover md:max-h-[70vh]"
-        onError={() => setFailed(true)}
-      />
+      <div className="flex max-h-[45dvh] w-full items-center justify-center overflow-hidden rounded-2xl bg-black md:max-h-[70vh]">
+        <video
+          controls
+          preload="metadata"
+          src={video}
+          className="max-h-[45dvh] w-auto max-w-full object-contain md:max-h-[70vh]"
+          onError={() => setFailed(true)}
+        />
+      </div>
     )
   }
   return (
-    <div className="flex aspect-[4/5] w-full items-center justify-center rounded-2xl bg-[#3a3830] text-white/35">
+    <div className="flex min-h-[12rem] w-full items-center justify-center rounded-2xl bg-[#3a3830] text-white/35">
       <FormatGlyph id={format.id} large />
     </div>
   )
