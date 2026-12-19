@@ -1,6 +1,14 @@
 'use client'
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
+import { createPortal } from 'react-dom'
 import {
   applyFilter,
   buildPdfFile,
@@ -134,6 +142,36 @@ function detectCorners(scanner: Scanner | null, frame: HTMLCanvasElement): Corne
   }
 }
 
+function subscribeToClientMount() {
+  return () => {}
+}
+
+function loadImageFile(file: File): Promise<HTMLCanvasElement> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const image = new Image()
+    image.onload = () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth || image.width
+      canvas.height = image.naturalHeight || image.height
+      const ctx = canvas.getContext('2d')
+      if (!ctx || canvas.width < 1 || canvas.height < 1) {
+        URL.revokeObjectURL(url)
+        reject(new Error('Bild konnte nicht geladen werden.'))
+        return
+      }
+      ctx.drawImage(image, 0, 0)
+      URL.revokeObjectURL(url)
+      resolve(canvas)
+    }
+    image.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('Bild konnte nicht geladen werden.'))
+    }
+    image.src = url
+  })
+}
+
 function warpPage(
   scanner: Scanner | null,
   source: HTMLCanvasElement,
@@ -166,6 +204,7 @@ export default function DocumentScanner({
   const overlayRef = useRef<HTMLCanvasElement>(null)
   const cropStageRef = useRef<HTMLDivElement>(null)
   const previewCanvasRef = useRef<HTMLCanvasElement>(null)
+  const galleryInputRef = useRef<HTMLInputElement>(null)
   const scannerRef = useRef<Scanner | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const stillCanvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -186,6 +225,15 @@ export default function DocumentScanner({
   const [busyLabel, setBusyLabel] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [display, setDisplay] = useState({ left: 0, top: 0, width: 0, height: 0 })
+  const mounted = useSyncExternalStore(subscribeToClientMount, () => true, () => false)
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previousOverflow
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -206,7 +254,7 @@ export default function DocumentScanner({
   }, [])
 
   useEffect(() => {
-    if (step !== 'camera') return
+    if (!mounted || step !== 'camera') return
 
     let cancelled = false
     let intervalId: number | undefined
@@ -305,7 +353,7 @@ export default function DocumentScanner({
       streamRef.current = null
       if (video) video.srcObject = null
     }
-  }, [step])
+  }, [mounted, step])
 
   useEffect(() => {
     pagesRef.current = pages
@@ -402,6 +450,29 @@ export default function DocumentScanner({
     replaceStill(frame, nextCorners)
     setActionError(null)
     setStep('crop')
+  }
+
+  async function handleGalleryFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    setBusyLabel('Foto wird geladen...')
+    setActionError(null)
+    try {
+      const frame = await loadImageFile(file)
+      const detected = detectCorners(scannerRef.current, frame)
+      const nextCorners =
+        detected && isCompleteCorners(detected)
+          ? detected
+          : defaultInsetCorners(frame.width, frame.height)
+      replaceStill(frame, nextCorners)
+      setStep('crop')
+    } catch {
+      setActionError('Das Foto konnte nicht geladen werden.')
+    } finally {
+      setBusyLabel(null)
+    }
   }
 
   function handleRotate() {
@@ -517,10 +588,12 @@ export default function DocumentScanner({
 
   const pageCountLabel = pages.length === 1 ? '1 Seite' : `${pages.length} Seiten`
 
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[var(--background)] text-[var(--foreground)]">
+  if (!mounted) return null
+
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex h-[100dvh] flex-col overflow-hidden bg-[var(--background)] text-[var(--foreground)]">
       {(busyLabel || actionError) && (
-        <div className="border-b border-[var(--hairline)] bg-[var(--card)] px-4 py-3 text-center text-sm">
+        <div className="shrink-0 border-b border-[var(--hairline)] bg-[var(--card)] px-4 py-3 text-center text-sm">
           {busyLabel && <p>{busyLabel}</p>}
           {actionError && <p className="text-red-400">{actionError}</p>}
         </div>
@@ -547,31 +620,59 @@ export default function DocumentScanner({
               </p>
             )}
           </div>
-          <div className="flex items-center justify-center gap-3 bg-[var(--card)] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-            <button
-              type="button"
-              onClick={handleCancel}
-              className="rounded-full border border-[var(--hairline)] px-5 py-3 text-sm font-medium"
-            >
-              Abbrechen
-            </button>
-            {pages.length > 0 && (
+          <div className="shrink-0 bg-[var(--card)] px-4 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+            <div className="mb-3 flex justify-center">
               <button
                 type="button"
-                onClick={() => setStep('pages')}
-                className="rounded-full border border-[var(--hairline)] px-5 py-3 text-sm font-medium"
+                onClick={() => galleryInputRef.current?.click()}
+                className="rounded-full border border-[var(--hairline)] px-4 py-2 text-sm font-medium text-[var(--foreground)]"
               >
-                Seiten
+                Foto aus Galerie
               </button>
-            )}
-            <button
-              type="button"
-              onClick={handleCapture}
-              disabled={!cameraReady}
-              className="rounded-full bg-[var(--cta)] px-8 py-3 text-sm font-medium text-[var(--cta-text)] transition active:scale-95 disabled:opacity-50"
-            >
-              Aufnehmen
-            </button>
+              <input
+                ref={galleryInputRef}
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={handleGalleryFile}
+              />
+            </div>
+            <div className="grid grid-cols-3 items-center gap-2">
+              <div className="flex justify-start">
+                <button
+                  type="button"
+                  onClick={handleCancel}
+                  className="rounded-full border border-[var(--hairline)] px-4 py-3 text-sm font-medium"
+                >
+                  Abbrechen
+                </button>
+              </div>
+              <div className="flex flex-col items-center">
+                <button
+                  type="button"
+                  onClick={handleCapture}
+                  disabled={!cameraReady}
+                  aria-label="Foto aufnehmen"
+                  className="flex h-[4.75rem] w-[4.75rem] items-center justify-center rounded-full border-[3px] border-white bg-transparent transition active:scale-95 disabled:opacity-40"
+                >
+                  <span className="block h-[3.55rem] w-[3.55rem] rounded-full bg-white" />
+                </button>
+                <span className="mt-1.5 text-xs font-medium text-white">Aufnehmen</span>
+              </div>
+              <div className="flex justify-end">
+                {pages.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setStep('pages')}
+                    className="rounded-full border border-[var(--hairline)] px-4 py-3 text-sm font-medium"
+                  >
+                    Seiten ({pages.length})
+                  </button>
+                ) : (
+                  <span className="inline-block min-w-[5.5rem]" aria-hidden="true" />
+                )}
+              </div>
+            </div>
           </div>
         </>
       )}
@@ -645,7 +746,7 @@ export default function DocumentScanner({
               )
             })}
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-3 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
               onClick={startCameraStep}
@@ -696,7 +797,7 @@ export default function DocumentScanner({
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-3 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
               onClick={() => setStep('crop')}
@@ -741,7 +842,7 @@ export default function DocumentScanner({
               ))}
             </ul>
           </div>
-          <div className="flex flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="flex shrink-0 flex-col gap-3 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
               onClick={startCameraStep}
@@ -767,6 +868,7 @@ export default function DocumentScanner({
           </div>
         </>
       )}
-    </div>
+    </div>,
+    document.body
   )
 }
