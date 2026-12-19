@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
@@ -22,12 +22,18 @@ const DOC_TYPES = [
 function DokumenteForm() {
   const supabase = createClient()
   const searchParams = useSearchParams()
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [projects, setProjects] = useState<ProjectOption[]>([])
   const [projectId, setProjectId] = useState(searchParams.get('project') ?? '')
   const [docType, setDocType] = useState(DOC_TYPES[0].value)
   const [file, setFile] = useState<File | null>(null)
   const [scannerOpen, setScannerOpen] = useState(false)
+
+  function clearSelectedFile() {
+    setFile(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
 
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -76,7 +82,7 @@ function DokumenteForm() {
     }
 
     setSuccess(true)
-    setFile(null)
+    clearSelectedFile()
   }
 
   return (
@@ -97,8 +103,7 @@ function DokumenteForm() {
       </Link>
       <h1 className="mb-1 mt-4 text-2xl font-light">Dokument hochladen</h1>
       <p className="mb-6 text-sm text-white/70">
-        Dokument mit der Kamera scannen (Ecken-Korrektur, Dokument-Filter &
-        Mehrseiten-PDF) und einem Projekt zuordnen.
+        Dokument scannen oder als PDF hochladen und einem Projekt zuordnen.
       </p>
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -141,20 +146,47 @@ function DokumenteForm() {
         </div>
 
         <div>
-          <label htmlFor="document-file" className="block text-sm font-medium">
-            Datei
-          </label>
-          <button
-            type="button"
-            onClick={() => setScannerOpen(true)}
-            className="mt-1 flex w-full items-center truncate rounded-full border-none bg-[var(--field)] px-5 py-3 text-left text-white"
-          >
-            {file ? file.name : 'Dokument scannen...'}
-          </button>
-          <label htmlFor="document-file" className="mt-1 block cursor-pointer text-xs text-white/50 underline">
-            ...oder Datei manuell auswählen
-          </label>
+          <p className="block text-sm font-medium">Datei</p>
+          <div className="mt-1 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              className="min-h-12 min-w-[9.5rem] flex-1 rounded-full bg-[var(--cta)] px-4 py-3 text-sm font-medium text-[var(--cta-text)] transition active:scale-95"
+            >
+              Scannen
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-12 min-w-[9.5rem] flex-1 rounded-full border border-[var(--hairline)] bg-[var(--field)] px-4 py-3 text-sm font-medium text-white transition active:scale-95"
+            >
+              PDF / Datei
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-white/55">
+            Schnell mit der Kamera scannen oder PDF aus iPhone Dateien hochladen.
+          </p>
+          {file && (
+            <div className="mt-2 flex items-center gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--card)] px-4 py-3">
+              <p className="min-w-0 flex-1 truncate text-sm text-white">{file.name}</p>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="shrink-0 text-xs text-white/70 underline"
+              >
+                Ändern
+              </button>
+              <button
+                type="button"
+                onClick={clearSelectedFile}
+                className="shrink-0 text-xs text-white/70 underline"
+              >
+                Entfernen
+              </button>
+            </div>
+          )}
           <input
+            ref={fileInputRef}
             id="document-file"
             type="file"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}

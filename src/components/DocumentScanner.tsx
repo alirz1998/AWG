@@ -14,11 +14,11 @@ import {
   buildPdfFile,
   canvasToJpegBlob,
   canvasToJpegBytes,
+  clamp,
   clampPoint,
   cloneCorners,
   CORNER_KEYS,
   defaultInsetCorners,
-  isCompleteCorners,
   isUsableQuad,
   outputSizeForCorners,
   rotateCanvas90,
@@ -31,82 +31,19 @@ import {
   type ScannedPage,
 } from '@/lib/document-scan'
 
-declare global {
-  interface Window {
-    cv?: {
-      onRuntimeInitialized?: () => void
-      getBuildInformation?: () => string
-      imread: (source: HTMLCanvasElement) => CvMat
-    }
-  }
-}
-
-type CvMat = { delete: () => void }
-
-type Scanner = {
-  extractPaper: (
-    image: HTMLCanvasElement,
-    width: number,
-    height: number,
-    cornerPoints?: CornerPoints
-  ) => HTMLCanvasElement | null
-  findPaperContour: (img: CvMat) => CvMat | null
-  getCornerPoints: (contour: CvMat) => Partial<CornerPoints>
-}
-
 type Step = 'camera' | 'crop' | 'filter' | 'pages'
 
-const SMOOTHING = 0.35
-const DETECTION_INTERVAL_MS = 150
 const HANDLE_SIZE = 52
+const LOUPE_SIZE = 112
+const LOUPE_ZOOM = 2.5
+const LOUPE_GAP = 18
+const LOUPE_INSET = 8
 
 const FILTERS: { id: FilterPreset; label: string }[] = [
   { id: 'dokument', label: 'Dokument' },
   { id: 'schwarzweiss', label: 'Schwarz-Weiß' },
   { id: 'original', label: 'Original' },
 ]
-
-function loadOpenCv(): Promise<void> {
-  if (window.cv?.getBuildInformation) return Promise.resolve()
-
-  return new Promise((resolve, reject) => {
-    const existing = document.getElementById('opencv-script')
-    if (existing) {
-      const waitForRuntime = () => {
-        if (window.cv?.getBuildInformation) {
-          resolve()
-          return
-        }
-        if (window.cv) {
-          window.cv.onRuntimeInitialized = () => resolve()
-          return
-        }
-        window.setTimeout(waitForRuntime, 50)
-      }
-      existing.addEventListener('load', waitForRuntime)
-      waitForRuntime()
-      return
-    }
-
-    const script = document.createElement('script')
-    script.id = 'opencv-script'
-    script.src = '/opencv.js'
-    script.async = true
-    script.onload = () => {
-      if (window.cv) {
-        window.cv.onRuntimeInitialized = () => resolve()
-      } else {
-        reject(new Error('OpenCV konnte nicht geladen werden.'))
-      }
-    }
-    script.onerror = () => reject(new Error('OpenCV konnte nicht geladen werden.'))
-    document.body.appendChild(script)
-  })
-}
-
-function lerpPoint(from: Point, to: Point, t: number): Point {
-  return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t }
-}
 
 function stopStream(stream: MediaStream | null) {
   stream?.getTracks().forEach((track) => track.stop())
@@ -124,22 +61,6 @@ function cameraErrorMessage(err: unknown): string {
     return 'Kamera ist gerade nicht verfügbar.'
   }
   return 'Kamera konnte nicht gestartet werden.'
-}
-
-function detectCorners(scanner: Scanner | null, frame: HTMLCanvasElement): CornerPoints | null {
-  const cv = window.cv
-  if (!scanner || !cv?.imread) return null
-
-  try {
-    const img = cv.imread(frame)
-    const contour = scanner.findPaperContour(img)
-    const detected = contour ? scanner.getCornerPoints(contour) : null
-    contour?.delete()
-    img.delete()
-    return detected && isCompleteCorners(detected) ? detected : null
-  } catch {
-    return null
-  }
 }
 
 function subscribeToClientMount() {
@@ -172,23 +93,107 @@ function loadImageFile(file: File): Promise<HTMLCanvasElement> {
   })
 }
 
-function warpPage(
-  scanner: Scanner | null,
-  source: HTMLCanvasElement,
-  corners: CornerPoints
-): HTMLCanvasElement {
+function warpPage(source: HTMLCanvasElement, corners: CornerPoints): HTMLCanvasElement {
   const size = outputSizeForCorners(corners)
+  return warpPerspectiveCanvas(source, corners, size.width, size.height)
+}
 
-  if (scanner && window.cv?.imread) {
-    try {
-      const warped = scanner.extractPaper(source, size.width, size.height, corners)
-      if (warped && warped.width > 0 && warped.height > 0) return warped
-    } catch {
-      // Canvas-Fallback, falls OpenCV die Entzerrung nicht schafft.
-    }
+function loupePosition(
+  cornerLeft: number,
+  cornerTop: number,
+  stageWidth: number,
+  stageHeight: number
+): { left: number; top: number } {
+  let left = cornerLeft - LOUPE_SIZE / 2
+  let top = cornerTop - LOUPE_SIZE - LOUPE_GAP
+
+  if (top < LOUPE_INSET) {
+    top = cornerTop + LOUPE_GAP + HANDLE_SIZE / 2
+  }
+  if (left < LOUPE_INSET) {
+    left = LOUPE_INSET
+  }
+  if (left + LOUPE_SIZE > stageWidth - LOUPE_INSET) {
+    left = stageWidth - LOUPE_INSET - LOUPE_SIZE
+  }
+  if (top + LOUPE_SIZE > stageHeight - LOUPE_INSET) {
+    top = Math.max(LOUPE_INSET, cornerTop - LOUPE_SIZE - LOUPE_GAP)
   }
 
-  return warpPerspectiveCanvas(source, corners, size.width, size.height)
+  return {
+    left: clamp(left, LOUPE_INSET, Math.max(LOUPE_INSET, stageWidth - LOUPE_SIZE - LOUPE_INSET)),
+    top: clamp(top, LOUPE_INSET, Math.max(LOUPE_INSET, stageHeight - LOUPE_SIZE - LOUPE_INSET)),
+  }
+}
+
+function drawLoupe(
+  canvas: HTMLCanvasElement,
+  source: HTMLCanvasElement,
+  corner: Point,
+  displayScale: number
+) {
+  const ctx = canvas.getContext('2d')
+  if (!ctx || displayScale <= 0) return
+
+  const dpr = window.devicePixelRatio || 1
+  const pixelSize = Math.round(LOUPE_SIZE * dpr)
+  if (canvas.width !== pixelSize || canvas.height !== pixelSize) {
+    canvas.width = pixelSize
+    canvas.height = pixelSize
+  }
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.clearRect(0, 0, LOUPE_SIZE, LOUPE_SIZE)
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(LOUPE_SIZE / 2, LOUPE_SIZE / 2, LOUPE_SIZE / 2, 0, Math.PI * 2)
+  ctx.clip()
+
+  const sourceSize = LOUPE_SIZE / (LOUPE_ZOOM * displayScale)
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(
+    source,
+    corner.x - sourceSize / 2,
+    corner.y - sourceSize / 2,
+    sourceSize,
+    sourceSize,
+    0,
+    0,
+    LOUPE_SIZE,
+    LOUPE_SIZE
+  )
+
+  const mid = LOUPE_SIZE / 2
+  ctx.strokeStyle = 'rgb(29 28 21 / 0.85)'
+  ctx.lineWidth = 2.5
+  ctx.beginPath()
+  ctx.moveTo(mid - 9, mid)
+  ctx.lineTo(mid + 9, mid)
+  ctx.moveTo(mid, mid - 9)
+  ctx.lineTo(mid, mid + 9)
+  ctx.stroke()
+  ctx.strokeStyle = '#f2f2f2'
+  ctx.lineWidth = 1.25
+  ctx.beginPath()
+  ctx.moveTo(mid - 9, mid)
+  ctx.lineTo(mid + 9, mid)
+  ctx.moveTo(mid, mid - 9)
+  ctx.lineTo(mid, mid + 9)
+  ctx.stroke()
+  ctx.restore()
+}
+
+function FramingGuide() {
+  const arm = 'absolute h-8 w-8 border-white/55'
+  return (
+    <div className="pointer-events-none absolute inset-[10%]" aria-hidden="true">
+      <span className={`${arm} left-0 top-0 border-l-2 border-t-2`} />
+      <span className={`${arm} right-0 top-0 border-r-2 border-t-2`} />
+      <span className={`${arm} bottom-0 left-0 border-b-2 border-l-2`} />
+      <span className={`${arm} bottom-0 right-0 border-b-2 border-r-2`} />
+    </div>
+  )
 }
 
 export default function DocumentScanner({
@@ -201,15 +206,13 @@ export default function DocumentScanner({
   filePrefix?: string
 }) {
   const videoRef = useRef<HTMLVideoElement>(null)
-  const overlayRef = useRef<HTMLCanvasElement>(null)
   const cropStageRef = useRef<HTMLDivElement>(null)
   const previewCanvasRef = useRef<HTMLCanvasElement>(null)
+  const loupeCanvasRef = useRef<HTMLCanvasElement>(null)
   const galleryInputRef = useRef<HTMLInputElement>(null)
-  const scannerRef = useRef<Scanner | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const stillCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const warpedCanvasRef = useRef<HTMLCanvasElement | null>(null)
-  const smoothedCornersRef = useRef<CornerPoints | null>(null)
   const dragCornerRef = useRef<CornerKey | null>(null)
   const stillUrlRef = useRef<string | null>(null)
   const pagesRef = useRef<ScannedPage[]>([])
@@ -225,6 +228,8 @@ export default function DocumentScanner({
   const [busyLabel, setBusyLabel] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [display, setDisplay] = useState({ left: 0, top: 0, width: 0, height: 0 })
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 })
+  const [draggingCorner, setDraggingCorner] = useState<CornerKey | null>(null)
   const mounted = useSyncExternalStore(subscribeToClientMount, () => true, () => false)
 
   useEffect(() => {
@@ -236,31 +241,10 @@ export default function DocumentScanner({
   }, [])
 
   useEffect(() => {
-    let cancelled = false
-
-    loadOpenCv()
-      .then(async () => {
-        const { default: JScanify } = await import('jscanify/client')
-        if (cancelled) return
-        scannerRef.current = new JScanify() as unknown as Scanner
-      })
-      .catch(() => {
-        scannerRef.current = null
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
     if (!mounted || step !== 'camera') return
 
     let cancelled = false
-    let intervalId: number | undefined
-    const frame = document.createElement('canvas')
     const video = videoRef.current
-    smoothedCornersRef.current = null
 
     async function start() {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -287,57 +271,6 @@ export default function DocumentScanner({
       await video.play()
       if (cancelled) return
       setCameraReady(true)
-
-      intervalId = window.setInterval(() => {
-        const overlay = overlayRef.current
-        const scanner = scannerRef.current
-        const cv = window.cv
-        if (!video.videoWidth || !overlay || !scanner || !cv?.imread) return
-
-        try {
-          frame.width = video.videoWidth
-          frame.height = video.videoHeight
-          frame.getContext('2d')?.drawImage(video, 0, 0)
-
-          const img = cv.imread(frame)
-          const contour = scanner.findPaperContour(img)
-          const detected = contour ? scanner.getCornerPoints(contour) : null
-          contour?.delete()
-          img.delete()
-
-          if (detected && isCompleteCorners(detected)) {
-            const previous = smoothedCornersRef.current
-            smoothedCornersRef.current = previous
-              ? {
-                  topLeftCorner: lerpPoint(previous.topLeftCorner, detected.topLeftCorner, SMOOTHING),
-                  topRightCorner: lerpPoint(previous.topRightCorner, detected.topRightCorner, SMOOTHING),
-                  bottomLeftCorner: lerpPoint(previous.bottomLeftCorner, detected.bottomLeftCorner, SMOOTHING),
-                  bottomRightCorner: lerpPoint(previous.bottomRightCorner, detected.bottomRightCorner, SMOOTHING),
-                }
-              : detected
-          }
-
-          overlay.width = video.videoWidth
-          overlay.height = video.videoHeight
-          const ctx = overlay.getContext('2d')
-          ctx?.clearRect(0, 0, overlay.width, overlay.height)
-
-          const liveCorners = smoothedCornersRef.current
-          if (ctx && liveCorners) {
-            ctx.strokeStyle = '#f2f2f2'
-            ctx.lineWidth = 6
-            ctx.beginPath()
-            ctx.moveTo(liveCorners.topLeftCorner.x, liveCorners.topLeftCorner.y)
-            ctx.lineTo(liveCorners.topRightCorner.x, liveCorners.topRightCorner.y)
-            ctx.lineTo(liveCorners.bottomRightCorner.x, liveCorners.bottomRightCorner.y)
-            ctx.lineTo(liveCorners.bottomLeftCorner.x, liveCorners.bottomLeftCorner.y)
-            ctx.closePath()
-            ctx.stroke()
-          }
-        } catch {
-          // Kantenerkennung darf die Aufnahme nie blockieren.
-        }
-      }, DETECTION_INTERVAL_MS)
     }
 
     start().catch((err) => {
@@ -348,7 +281,6 @@ export default function DocumentScanner({
 
     return () => {
       cancelled = true
-      if (intervalId) window.clearInterval(intervalId)
       stopStream(streamRef.current)
       streamRef.current = null
       if (video) video.srcObject = null
@@ -385,6 +317,7 @@ export default function DocumentScanner({
       const scale = Math.min(innerWidth / stillSize.width, innerHeight / stillSize.height)
       const width = stillSize.width * scale
       const height = stillSize.height * scale
+      setStageSize({ width: rect.width, height: rect.height })
       setDisplay({
         left: pad + (innerWidth - width) / 2,
         top: pad + (innerHeight - height) / 2,
@@ -416,6 +349,17 @@ export default function DocumentScanner({
     preview.getContext('2d')?.drawImage(filtered, 0, 0)
   }, [step, filter])
 
+  useEffect(() => {
+    if (!draggingCorner || !corners || !stillCanvasRef.current || !loupeCanvasRef.current) return
+    if (!display.width || !stillSize.width) return
+    drawLoupe(
+      loupeCanvasRef.current,
+      stillCanvasRef.current,
+      corners[draggingCorner],
+      display.width / stillSize.width
+    )
+  }, [draggingCorner, corners, display.width, stillSize.width])
+
   function replaceStill(canvas: HTMLCanvasElement, nextCorners: CornerPoints) {
     stillCanvasRef.current = canvas
     setStillSize({ width: canvas.width, height: canvas.height })
@@ -429,6 +373,8 @@ export default function DocumentScanner({
   function startCameraStep() {
     setCameraReady(false)
     setCameraError(null)
+    setDraggingCorner(null)
+    dragCornerRef.current = null
     setStep('camera')
   }
 
@@ -441,13 +387,7 @@ export default function DocumentScanner({
     frame.height = video.videoHeight
     frame.getContext('2d')?.drawImage(video, 0, 0)
 
-    const detected = detectCorners(scannerRef.current, frame) ?? smoothedCornersRef.current
-    const nextCorners =
-      detected && isCompleteCorners(detected)
-        ? detected
-        : defaultInsetCorners(frame.width, frame.height)
-
-    replaceStill(frame, nextCorners)
+    replaceStill(frame, defaultInsetCorners(frame.width, frame.height))
     setActionError(null)
     setStep('crop')
   }
@@ -461,12 +401,7 @@ export default function DocumentScanner({
     setActionError(null)
     try {
       const frame = await loadImageFile(file)
-      const detected = detectCorners(scannerRef.current, frame)
-      const nextCorners =
-        detected && isCompleteCorners(detected)
-          ? detected
-          : defaultInsetCorners(frame.width, frame.height)
-      replaceStill(frame, nextCorners)
+      replaceStill(frame, defaultInsetCorners(frame.width, frame.height))
       setStep('crop')
     } catch {
       setActionError('Das Foto konnte nicht geladen werden.')
@@ -495,6 +430,7 @@ export default function DocumentScanner({
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     dragCornerRef.current = corner
+    setDraggingCorner(corner)
   }
 
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
@@ -508,6 +444,7 @@ export default function DocumentScanner({
 
   function handlePointerUp() {
     dragCornerRef.current = null
+    setDraggingCorner(null)
   }
 
   async function goToFilter() {
@@ -521,7 +458,7 @@ export default function DocumentScanner({
     setActionError(null)
     await new Promise((resolve) => window.setTimeout(resolve, 20))
     try {
-      warpedCanvasRef.current = warpPage(scannerRef.current, source, corners)
+      warpedCanvasRef.current = warpPage(source, corners)
       setFilter('dokument')
       setStep('filter')
     } catch {
@@ -587,6 +524,18 @@ export default function DocumentScanner({
   }
 
   const pageCountLabel = pages.length === 1 ? '1 Seite' : `${pages.length} Seiten`
+  const draggedPoint = draggingCorner && corners ? corners[draggingCorner] : null
+  const draggedDisplay =
+    draggedPoint && stillSize.width && display.width
+      ? {
+          left: display.left + (draggedPoint.x / stillSize.width) * display.width,
+          top: display.top + (draggedPoint.y / stillSize.height) * display.height,
+        }
+      : null
+  const loupe =
+    draggedDisplay && stageSize.width && stageSize.height
+      ? loupePosition(draggedDisplay.left, draggedDisplay.top, stageSize.width, stageSize.height)
+      : null
 
   if (!mounted) return null
 
@@ -603,7 +552,7 @@ export default function DocumentScanner({
         <>
           <div className="relative flex-1 overflow-hidden bg-black">
             <video ref={videoRef} muted playsInline className="absolute inset-0 h-full w-full object-cover" />
-            <canvas ref={overlayRef} className="absolute inset-0 h-full w-full object-cover" />
+            {cameraReady && <FramingGuide />}
             {!cameraReady && !cameraError && (
               <p className="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-white/70">
                 Kamera wird gestartet...
@@ -745,6 +694,21 @@ export default function DocumentScanner({
                 />
               )
             })}
+            {loupe && (
+              <div
+                className="pointer-events-none absolute z-20 overflow-hidden rounded-full border-[3px] border-white shadow-[0_8px_24px_rgb(0_0_0_/_0.45),0_0_0_2px_#1d1c15]"
+                style={{
+                  width: LOUPE_SIZE,
+                  height: LOUPE_SIZE,
+                  left: loupe.left,
+                  top: loupe.top,
+                }}
+                aria-label="Finger-Lupe"
+                role="img"
+              >
+                <canvas ref={loupeCanvasRef} className="h-full w-full" />
+              </div>
+            )}
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-center gap-3 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             <button
