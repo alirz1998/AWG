@@ -346,9 +346,15 @@ export default function DocumentScanner({
     }
 
     measure()
+    const stage = cropStageRef.current
+    const observer = stage ? new ResizeObserver(measure) : null
+    if (stage && observer) observer.observe(stage)
     window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
-  }, [step, stillSize, stillUrl])
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [step, stillSize, stillUrl, actionError, busyLabel])
 
   useEffect(() => {
     if (step !== 'filter') return
@@ -512,6 +518,13 @@ export default function DocumentScanner({
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[var(--background)] text-[var(--foreground)]">
+      {(busyLabel || actionError) && (
+        <div className="border-b border-[var(--hairline)] bg-[var(--card)] px-4 py-3 text-center text-sm">
+          {busyLabel && <p>{busyLabel}</p>}
+          {actionError && <p className="text-red-400">{actionError}</p>}
+        </div>
+      )}
+
       {step === 'camera' && (
         <>
           <div className="relative flex-1 overflow-hidden bg-black">
@@ -752,13 +765,6 @@ export default function DocumentScanner({
             </button>
           </div>
         </>
-      )}
-
-      {(busyLabel || actionError) && (
-        <div className="absolute inset-x-4 top-16 z-20 rounded-2xl border border-[var(--hairline)] bg-[var(--card)] px-4 py-3 text-center text-sm">
-          {busyLabel && <p>{busyLabel}</p>}
-          {actionError && <p className="text-red-400">{actionError}</p>}
-        </div>
       )}
     </div>
   )
