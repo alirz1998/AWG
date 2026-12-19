@@ -18,6 +18,8 @@ describe('AWG email layout', () => {
     assert.match(message.html, /Muster GmbH/)
     assert.match(message.html, /Application World GmbH/)
     assert.match(message.text, /einladung\/11111111-1111-4111-8111-111111111111/)
+    assert.match(message.html, /awgit\.at\/kontakt/)
+    assert.equal(message.html.includes('kontact'), false)
     assert.equal(message.html.includes('🎉'), false)
   })
 

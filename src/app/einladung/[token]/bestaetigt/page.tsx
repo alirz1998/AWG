@@ -13,19 +13,16 @@ export default function BestaetigtPage() {
     async function run() {
       const supabase = createClient()
       const {
-        data: { session },
-      } = await supabase.auth.getSession()
+        data: { user },
+      } = await supabase.auth.getUser()
 
-      if (!session) {
+      if (!user) {
         setStatus('fehler')
         return
       }
 
-      const { error } = await supabase.rpc('accept_invitation', {
-        p_token: token,
-      })
-
-      if (error) {
+      const response = await fetch(`/api/invitations/${token}/accept`, { method: 'POST' })
+      if (!response.ok) {
         setStatus('fehler')
         return
       }

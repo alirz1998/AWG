@@ -3,12 +3,15 @@
 Diese Dateien sind **nicht** automatisch live. Bitte im Supabase Dashboard unter
 **Authentication → Email Templates** die jeweilige Vorlage öffnen, Betreff und HTML einfügen und speichern.
 
-Die App selbst versendet über Resend:
+Die App selbst versendet Einladungen und die Marketinganalyse-Bestätigung
+über SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`).
+Resend (`RESEND_API_KEY`) bleibt nur der Fallback, wenn SMTP nicht gesetzt ist.
 
-- Marketinganalyse-Bestätigung (`/analyse`)
-- Einladungen aus **Kunden / Person einladen**, **Team-Mitglied einladen** und **Projekt hinzufügen**
+Eingeladene Personen legen ihr Konto über `/einladung/[token]` an und sind
+danach direkt angemeldet. Dafür wird keine zweite Supabase-„Confirm signup“-Mail
+verschickt.
 
-Supabase Auth versendet weiterhin selbst:
+Supabase Auth versendet weiterhin selbst, falls die jeweilige Vorlage greift:
 
 | Datei | Supabase-Vorlage | Betreff |
 | --- | --- | --- |
