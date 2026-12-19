@@ -2,11 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
+import AwgLogo from '@/components/AwgLogo'
 import { createClient } from '@/lib/supabase/client'
-
-// Landet hier, nachdem der Nutzer den Bestätigungslink aus der E-Mail
-// angeklickt hat. Supabase hat dann bereits eine Session hergestellt,
-// wir müssen nur noch die Einladung zuordnen.
 
 export default function BestaetigtPage() {
   const { token } = useParams<{ token: string }>()
@@ -15,9 +12,9 @@ export default function BestaetigtPage() {
   useEffect(() => {
     async function run() {
       const supabase = createClient()
-
-      // Kurz warten, bis die Session aus der URL verarbeitet ist
-      const { data: { session } } = await supabase.auth.getSession()
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
 
       if (!session) {
         setStatus('fehler')
@@ -43,14 +40,15 @@ export default function BestaetigtPage() {
   }, [token])
 
   return (
-    <div className="flex min-h-screen items-center justify-center">
-      <div className="w-full max-w-sm space-y-3 rounded-3xl bg-[var(--card)] p-8 text-center shadow-sm">
-        {status === 'lädt' && <p>Konto wird bestätigt...</p>}
+    <div className="flex min-h-screen items-center justify-center bg-[var(--background)] px-4">
+      <div className="w-full max-w-sm space-y-3 rounded-3xl border border-[var(--hairline)] bg-[var(--card)] p-8 text-center">
+        <AwgLogo className="mx-auto h-12 w-auto" />
+        {status === 'lädt' && <p className="text-white">Konto wird bestätigt...</p>}
         {status === 'erfolg' && <p className="text-green-400">Bestätigt! Du wirst weitergeleitet...</p>}
         {status === 'fehler' && (
-          <p className="text-red-400">
-            Bestätigung fehlgeschlagen. Bitte melde dich normal unter /login an,
-            oder frag nach einem neuen Einladungslink.
+          <p className="text-red-300">
+            Bestätigung fehlgeschlagen. Bitte melde dich normal unter /login an, oder frag nach einem neuen
+            Einladungslink.
           </p>
         )}
       </div>

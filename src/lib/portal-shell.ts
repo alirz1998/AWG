@@ -2,10 +2,16 @@ import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { getAuthUser, getUserProjectRoles, unwrapOne } from '@/lib/auth-session'
 import { userCanAccessContentKalender } from '@/lib/content-kalender-access-server'
+import {
+  resolvePortalKind,
+  rolesIndicateBuchhaltung,
+  rolesIndicateStaff,
+  type PortalKind,
+} from '@/lib/portal-shell-resolve'
 import { getStaffShell, userIsAwgStaff, type StaffCompanyOption } from '@/lib/view-as-server'
 import type { ViewAsState } from '@/lib/view-as'
 
-export type PortalKind = 'staff' | 'customer' | 'buchhaltung' | 'guest'
+export type { PortalKind }
 
 export type PortalShell = {
   kind: PortalKind
@@ -38,17 +44,25 @@ export const getPortalShell = cache(async (): Promise<PortalShell> => {
   if (!user) return EMPTY_SHELL
 
   const supabase = await createClient()
-  const [staff, showContentKalender] = await Promise.all([
+  const [roles, staffFlag, showContentKalender] = await Promise.all([
+    getUserProjectRoles(),
     userIsAwgStaff(supabase, user.id),
     userCanAccessContentKalender(supabase),
   ])
+
+  const staff = staffFlag || rolesIndicateStaff(roles)
 
   if (staff) {
     const shell = await getStaffShell()
     const viewAs = shell?.viewAs ?? null
     const firstProject = viewAs?.projects[0]
     return {
-      kind: viewAs ? 'customer' : 'staff',
+      kind: resolvePortalKind({
+        authenticated: true,
+        staff: true,
+        viewAsActive: Boolean(viewAs),
+        buchhaltung: false,
+      }),
       staff: true,
       viewAs,
       companies: shell?.companies ?? [],
@@ -59,9 +73,8 @@ export const getPortalShell = cache(async (): Promise<PortalShell> => {
     }
   }
 
-  const rows = await getUserProjectRoles()
-  const projectRoles = rows.filter((row) => row.project_id)
-  const isBuchhaltung = projectRoles.length === 0 && rows.some((row) => row.role === 'buchhaltung')
+  const projectRoles = roles.filter((row) => row.project_id)
+  const isBuchhaltung = rolesIndicateBuchhaltung(roles)
 
   if (isBuchhaltung) {
     return {
@@ -81,7 +94,12 @@ export const getPortalShell = cache(async (): Promise<PortalShell> => {
   const company = unwrapOne(project?.companies)
 
   return {
-    kind: 'customer',
+    kind: resolvePortalKind({
+      authenticated: true,
+      staff: false,
+      viewAsActive: false,
+      buchhaltung: false,
+    }),
     staff: false,
     viewAs: null,
     companies: [],

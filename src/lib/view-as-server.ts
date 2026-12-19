@@ -1,7 +1,8 @@
 import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
-import { getAuthUser } from '@/lib/auth-session'
+import { getAuthUser, getUserProjectRoles } from '@/lib/auth-session'
+import { rolesIndicateStaff } from '@/lib/portal-shell-resolve'
 import { DEMO_COMPANY_ID, DEMO_COMPANY_NAME, getDemoProjects } from '@/lib/demo-customer'
 import { parseViewAsCookie, VIEW_AS_COOKIE, type PortalProject, type ViewAsState, type ViewAsTarget } from '@/lib/view-as'
 
@@ -16,7 +17,7 @@ type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
 type CompanyRelation = { name?: string | null; kundennummer?: string | null } | null
 
-const loadIsAwgStaff = cache(async (userId: string): Promise<boolean> => {
+async function queryIsAwgStaff(userId: string): Promise<boolean> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('user_project_roles')
@@ -25,8 +26,23 @@ const loadIsAwgStaff = cache(async (userId: string): Promise<boolean> => {
     .in('role', ['awg_admin', 'awg_team'])
     .limit(1)
 
-  if (error) return false
-  return (data ?? []).length > 0
+  if (!error) return (data ?? []).length > 0
+
+  const rpc = await supabase.rpc('is_awg_staff')
+  if (!rpc.error) return rpc.data === true
+  throw error
+}
+
+const loadIsAwgStaff = cache(async (userId: string): Promise<boolean> => {
+  try {
+    return await queryIsAwgStaff(userId)
+  } catch {
+    try {
+      return await queryIsAwgStaff(userId)
+    } catch {
+      return false
+    }
+  }
 })
 
 export async function userIsAwgStaff(supabase: SupabaseServerClient, userId: string): Promise<boolean> {
@@ -108,7 +124,7 @@ const loadActiveViewAs = cache(async (): Promise<ViewAsState | null> => {
 
   const user = await getAuthUser()
   if (!user) return null
-  if (!(await loadIsAwgStaff(user.id))) return null
+  if (!(await loadIsAwgStaff(user.id)) && !rolesIndicateStaff(await getUserProjectRoles())) return null
 
   const client = await createClient()
   return resolveViewAs(client, target)
@@ -124,7 +140,7 @@ export async function getActiveViewAs(supabase?: SupabaseServerClient): Promise<
 export const getStaffShell = cache(async (): Promise<StaffShell | null> => {
   const user = await getAuthUser()
   if (!user) return null
-  if (!(await loadIsAwgStaff(user.id))) return null
+  if (!(await loadIsAwgStaff(user.id)) && !rolesIndicateStaff(await getUserProjectRoles())) return null
 
   const supabase = await createClient()
   const target = await readViewAsTarget()

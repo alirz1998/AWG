@@ -3,6 +3,7 @@ import Footer from '@/components/Footer'
 import InstallGuide from '@/components/InstallGuide'
 import ViewAsSwitcher from '@/components/ViewAsSwitcher'
 import { getPortalShell } from '@/lib/portal-shell'
+import { shellShowsAdminSwitcher } from '@/lib/portal-shell-resolve'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const shell = await getPortalShell()
@@ -11,7 +12,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div id="top" className="flex min-h-screen flex-col bg-[var(--background)]">
       <AppHeader
         shell={shell}
-        switcher={shell.staff ? <ViewAsSwitcher viewAs={shell.viewAs} companies={shell.companies} /> : null}
+        switcher={
+          shellShowsAdminSwitcher(shell) ? (
+            <ViewAsSwitcher viewAs={shell.viewAs} companies={shell.companies} />
+          ) : null
+        }
       />
       {shell.viewAs?.mode === 'demo' ? (
         <p className="border-b border-[var(--hairline)] bg-[var(--card-alt)] px-4 py-2 text-center text-xs text-[var(--muted)]">

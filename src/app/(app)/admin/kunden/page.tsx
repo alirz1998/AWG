@@ -40,7 +40,7 @@ export default async function AdminKundenPage() {
             + Kunde
           </Link>
           <Link href="/admin/einladungen" className={btnSecondary}>
-            Person einladen
+            Kunde / Person einladen
           </Link>
           <Link href="/admin/leads" className={btnSecondary}>
             Marketinganalyse-Leads
