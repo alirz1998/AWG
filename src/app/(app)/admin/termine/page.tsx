@@ -10,9 +10,9 @@ const TYPE_LABELS: Record<CalendarEventType, string> = {
 }
 
 const TYPE_STYLES: Record<CalendarEventType, string> = {
-  deadline: 'bg-sky-400/20 text-sky-300',
-  termin: 'bg-emerald-400/20 text-emerald-300',
-  meeting: 'bg-violet-400/20 text-violet-300',
+  deadline: 'border border-[var(--awg-hairline)] bg-white/10 text-[var(--foreground)]',
+  termin: 'border border-[var(--awg-hairline)] bg-white/10 text-[var(--foreground)]',
+  meeting: 'border border-[var(--awg-hairline)] bg-white/10 text-[var(--foreground)]',
 }
 
 export default async function AdminTerminePage() {

@@ -7,8 +7,7 @@ import { QUESTIONS, buildAnalysis, type AnswerMap, type QuestionId } from '@/lib
 
 type Phase = 'company' | 'questions' | 'unlock'
 
-const fieldClass =
-  'mt-1 w-full rounded-full border-none bg-[var(--field)] px-5 py-3 text-white placeholder:text-white/40'
+const fieldClass = 'awg-input mt-1'
 
 export default function AnalyseWizard() {
   const router = useRouter()
@@ -164,7 +163,7 @@ export default function AnalyseWizard() {
 
           <button
             type="submit"
-            className="mt-6 w-full rounded-full bg-[var(--field)] px-4 py-3 font-medium text-white transition active:scale-95 active:brightness-90"
+            className="awg-cta mt-6 w-full px-4 py-3"
           >
             Weiter zu den Fragen
           </button>
@@ -216,7 +215,7 @@ export default function AnalyseWizard() {
               type="button"
               disabled={!answers[question.id]}
               onClick={goNextQuestion}
-              className="flex-1 rounded-full bg-[var(--field)] px-4 py-3 text-sm font-medium text-white transition active:scale-95 active:brightness-90 disabled:opacity-40 disabled:active:scale-100"
+              className="awg-cta flex-1 px-4 py-3 text-sm disabled:opacity-40"
             >
               {questionIndex === QUESTIONS.length - 1 ? 'Score anzeigen' : 'Weiter'}
             </button>
@@ -296,7 +295,7 @@ export default function AnalyseWizard() {
               <button
                 type="submit"
                 disabled={loading}
-                className="flex-1 rounded-full bg-[var(--field)] px-4 py-3 text-sm font-medium text-white transition active:scale-95 active:brightness-90 disabled:opacity-50 disabled:active:scale-100"
+                className="awg-cta flex-1 px-4 py-3 text-sm disabled:opacity-50"
               >
                 {loading ? 'Wird gespeichert...' : 'Auswertung freischalten'}
               </button>

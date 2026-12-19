@@ -264,7 +264,7 @@ export default function DocumentScanner({
           type="button"
           onClick={handleCapture}
           disabled={!ready}
-          className="rounded-full bg-white px-8 py-3 text-sm font-medium text-black transition active:scale-95 disabled:opacity-50"
+          className="awg-cta px-8 py-3 text-sm disabled:opacity-50"
         >
           Aufnehmen
         </button>

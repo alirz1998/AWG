@@ -44,11 +44,13 @@ export default function BestaetigtPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center">
-      <div className="w-full max-w-sm space-y-3 rounded-3xl bg-[var(--card)] p-8 text-center shadow-sm">
+      <div className="w-full max-w-sm space-y-3 rounded-3xl border border-[var(--awg-hairline)] bg-[var(--card)] p-8 text-center shadow-sm">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/AWG_logo_weis.png" alt="AWG" className="mx-auto h-10 w-auto" />
         {status === 'lädt' && <p>Konto wird bestätigt...</p>}
-        {status === 'erfolg' && <p className="text-green-400">Bestätigt! Du wirst weitergeleitet...</p>}
+        {status === 'erfolg' && <p className="text-[var(--foreground)]">Bestätigt! Du wirst weitergeleitet...</p>}
         {status === 'fehler' && (
-          <p className="text-red-400">
+          <p className="text-red-200">
             Bestätigung fehlgeschlagen. Bitte melde dich normal unter /login an,
             oder frag nach einem neuen Einladungslink.
           </p>

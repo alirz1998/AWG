@@ -171,7 +171,7 @@ export default function MetricoolBrandEditor({
             />
           </label>
 
-          {loadError ? <p className="text-sm text-amber-100">{loadError}</p> : null}
+          {loadError ? <p className="text-sm text-[var(--awg-muted-strong)]">{loadError}</p> : null}
           {saveError ? <p className="text-sm text-red-300">{saveError}</p> : null}
 
           <div className="flex flex-wrap items-center gap-2">

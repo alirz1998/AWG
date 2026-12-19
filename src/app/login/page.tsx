@@ -42,7 +42,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4">
       {HERO_PHOTOS.map((photo) => (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -56,7 +56,7 @@ export default function LoginPage() {
 
       <form
         onSubmit={handleLogin}
-        className="relative w-full max-w-sm space-y-4 rounded-3xl bg-[var(--card)] p-8 shadow-sm"
+        className="relative w-full max-w-sm space-y-4 rounded-3xl border border-[var(--awg-hairline)] bg-[var(--card)] p-8 shadow-sm"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/AWG_logo_weis.png" alt="AWG" className="mx-auto h-10 w-auto" />
@@ -69,7 +69,7 @@ export default function LoginPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded-full border-none bg-[var(--field)] px-5 py-3 text-white placeholder:text-white/40"
+            className="awg-input mt-1"
           />
         </div>
 
@@ -80,16 +80,16 @@ export default function LoginPage() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded-full border-none bg-[var(--field)] px-5 py-3 text-white placeholder:text-white/40"
+            className="awg-input mt-1"
           />
         </div>
 
-        {error && <p className="text-sm text-red-400">{error}</p>}
+        {error && <p className="text-sm text-red-300">{error}</p>}
 
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-full bg-[var(--field)] px-4 py-3 font-medium text-white transition active:scale-95 active:brightness-90 disabled:opacity-50 disabled:active:scale-100"
+          className="awg-cta w-full px-4 py-3"
         >
           {loading ? 'Wird geprüft...' : 'Anmelden'}
         </button>

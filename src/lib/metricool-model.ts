@@ -61,16 +61,16 @@ export type MonthCell = {
 }
 
 const NETWORK_META: Record<string, { label: string; short: string; dot: string }> = {
-  instagram: { label: 'Instagram', short: 'IG', dot: 'bg-pink-400' },
-  tiktok: { label: 'TikTok', short: 'TT', dot: 'bg-white' },
-  facebook: { label: 'Facebook', short: 'FB', dot: 'bg-blue-400' },
-  linkedin: { label: 'LinkedIn', short: 'IN', dot: 'bg-sky-300' },
-  youtube: { label: 'YouTube', short: 'YT', dot: 'bg-red-400' },
-  gmb: { label: 'Google', short: 'G', dot: 'bg-amber-300' },
-  twitter: { label: 'X', short: 'X', dot: 'bg-slate-100' },
-  pinterest: { label: 'Pinterest', short: 'PIN', dot: 'bg-rose-400' },
-  threads: { label: 'Threads', short: 'TH', dot: 'bg-neutral-100' },
-  bluesky: { label: 'Bluesky', short: 'BS', dot: 'bg-cyan-300' },
+  instagram: { label: 'Instagram', short: 'IG', dot: 'bg-white/70' },
+  tiktok: { label: 'TikTok', short: 'TT', dot: 'bg-white/70' },
+  facebook: { label: 'Facebook', short: 'FB', dot: 'bg-white/70' },
+  linkedin: { label: 'LinkedIn', short: 'IN', dot: 'bg-white/70' },
+  youtube: { label: 'YouTube', short: 'YT', dot: 'bg-white/70' },
+  gmb: { label: 'Google', short: 'G', dot: 'bg-white/70' },
+  twitter: { label: 'X', short: 'X', dot: 'bg-white/70' },
+  pinterest: { label: 'Pinterest', short: 'PIN', dot: 'bg-white/70' },
+  threads: { label: 'Threads', short: 'TH', dot: 'bg-white/70' },
+  bluesky: { label: 'Bluesky', short: 'BS', dot: 'bg-white/70' },
 }
 
 const NETWORK_ALIASES: Record<string, string> = {

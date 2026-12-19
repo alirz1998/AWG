@@ -135,3 +135,32 @@ export function HomeIcon({ className }: IconProps) {
     </svg>
   )
 }
+
+export function UserIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <circle cx="12" cy="8" r="3.2" />
+      <path d="M5 19.2c.8-3.2 3.5-5.2 7-5.2s6.2 2 7 5.2" />
+    </svg>
+  )
+}
+
+export function MenuIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M5 7h14" />
+      <path d="M5 12h14" />
+      <path d="M5 17h14" />
+    </svg>
+  )
+}
+
+export function InvoiceIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M7 3.5h10a1 1 0 0 1 1 1V20l-2.2-1.3L13.6 20 12 18.7 10.4 20 8.2 18.7 6 20V4.5a1 1 0 0 1 1-1z" />
+      <path d="M9 8h6" />
+      <path d="M9 12h6" />
+    </svg>
+  )
+}

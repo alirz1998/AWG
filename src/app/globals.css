@@ -1,20 +1,25 @@
 @import "tailwindcss";
 
 :root {
-  --background: #666350;
-  --foreground: #ffffff;
-  --card: #7c7965;
-  --field: #2a2920;
+  --background: #25241b;
+  --foreground: #f2f2f2;
+  --card: #1d1c15;
+  --card-raised: #2c2a20;
+  --field: #2e2c21;
   --surface: #3d3b2e;
-  --awg-dark: #3d3b2e;
-  --awg-olive: #666350;
-  --awg-canvas: #fafaf8;
-  --awg-canvas-muted: #f2f2f2;
-  --awg-card: #ffffff;
+  --awg-dark: #1d1c15;
+  --awg-olive: #b5b2a3;
+  --awg-canvas: #25241b;
+  --awg-canvas-muted: #2c2a20;
+  --awg-card: #1d1c15;
   --awg-muted: #a7a7a7;
-  --awg-muted-strong: #3d3b2e80;
-  --awg-hairline: rgb(61 59 46 / 0.12);
+  --awg-muted-strong: #b5b2a3;
+  --awg-hairline: rgb(255 255 255 / 0.14);
+  --awg-cta: #f2f2f2;
+  --awg-cta-text: #1d1c15;
+  --bottom-nav: 0px;
 }
+
 
 @theme inline {
   --color-background: var(--background);
@@ -23,16 +28,87 @@
   --font-mono: var(--font-geist-mono);
 }
 
+html {
+  background: var(--background);
+  color-scheme: dark;
+}
+
 body {
   background: var(--background);
-  background-image: radial-gradient(rgba(255, 255, 255, 0.15) 1px, transparent 1px);
-  background-size: 24px 24px;
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
 
-body.theme-editorial {
-  background: var(--awg-canvas);
-  background-image: none;
-  color: var(--awg-dark);
+@media (max-width: 1023px) {
+  :root {
+    --bottom-nav: calc(4.35rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.awg-card {
+  background: var(--card);
+  border: 1px solid var(--awg-hairline);
+  border-radius: 1.25rem;
+}
+
+.awg-cta {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--awg-cta);
+  color: var(--awg-cta-text);
+  font-weight: 500;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.awg-cta:active {
+  transform: scale(0.98);
+}
+
+.awg-cta:disabled {
+  opacity: 0.55;
+}
+
+.awg-secondary {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--awg-hairline);
+  background: transparent;
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.awg-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--awg-hairline);
+  background: rgb(255 255 255 / 0.04);
+  color: var(--awg-muted-strong);
+  font-size: 0.75rem;
+  line-height: 1;
+  padding: 0.35rem 0.65rem;
+}
+
+.awg-input {
+  width: 100%;
+  border-radius: 999px;
+  border: 1px solid var(--awg-hairline);
+  background: var(--field);
+  color: var(--foreground);
+  padding: 0.75rem 1.25rem;
+}
+
+.awg-input::placeholder {
+  color: rgb(242 242 242 / 0.4);
+}
+
+.rounded-2xl.bg-\[var\(--card\)\],
+.rounded-3xl.bg-\[var\(--card\)\] {
+  border: 1px solid var(--awg-hairline);
 }

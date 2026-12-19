@@ -197,10 +197,10 @@ export default function AdminEinladungenPage() {
                   <span
                     className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${
                       effectiveStatus === 'offen'
-                        ? 'bg-amber-400/20 text-amber-300'
+                        ? 'border border-[var(--awg-hairline)] bg-white/10 text-[var(--foreground)]'
                         : effectiveStatus === 'angenommen'
-                          ? 'bg-emerald-400/20 text-emerald-300'
-                          : 'bg-white/10 text-white/50'
+                          ? 'border border-[var(--awg-hairline)] bg-white/10 text-[var(--foreground)]'
+                          : 'border border-[var(--awg-hairline)] text-[var(--awg-muted)]'
                     }`}
                   >
                     {STATUS_LABELS[effectiveStatus] ?? effectiveStatus}
