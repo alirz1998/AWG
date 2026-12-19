@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { SERVICE_LABELS } from '@/lib/labels'
+import { inviteDeliveryHint, sendInviteEmail } from '@/lib/invite-client'
 
 type Company = { id: string; name: string }
 
@@ -31,6 +32,7 @@ function ProjektNeuForm() {
 
   const [existingPeopleCount, setExistingPeopleCount] = useState<number | null>(null)
   const [inviteLink, setInviteLink] = useState<string | null>(null)
+  const [inviteNotice, setInviteNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
@@ -59,6 +61,7 @@ function ProjektNeuForm() {
     setLoading(true)
     setError(null)
     setInviteLink(null)
+    setInviteNotice(null)
 
     try {
       const { data: project, error: projectError } = await supabase
@@ -100,7 +103,9 @@ function ProjektNeuForm() {
 
         if (inviteError || !invite) throw new Error('Projekt wurde angelegt, aber die Einladung konnte nicht erstellt werden.')
 
+        const delivery = await sendInviteEmail(invite.token)
         setInviteLink(`${window.location.origin}/einladung/${invite.token}`)
+        setInviteNotice(inviteDeliveryHint(delivery))
       }
 
       setSuccess(true)
@@ -215,6 +220,7 @@ function ProjektNeuForm() {
       {success && (
         <div className="mt-6 rounded-2xl border border-green-400/30 bg-green-500/10 p-4">
           <p className="text-sm font-medium text-green-300">Projekt wurde angelegt!</p>
+          {inviteNotice && <p className="mt-2 text-sm text-green-300">{inviteNotice}</p>}
           {inviteLink && (
             <>
               <p className="mt-2 text-sm text-green-300">Einladungslink für die neue Person:</p>

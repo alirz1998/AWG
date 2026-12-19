@@ -13,17 +13,13 @@ import {
   TargetIcon,
   UsersIcon,
 } from '@/components/icons'
-import {
-  CUSTOMER_MORE_LINKS,
-  STAFF_DESKTOP_LINKS,
-  STAFF_MORE_LINKS,
-  getBuchhaltungTabs,
-  getCustomerTabs,
-  getStaffTabs,
-  type AppTab,
-  type MoreLink,
-} from '@/lib/navigation'
+import { type AppTab, type MoreLink } from '@/lib/navigation'
 import type { PortalShell } from '@/lib/portal-shell'
+import {
+  desktopLinksForPortal,
+  moreLinksForPortal,
+  tabsForPortal,
+} from '@/lib/portal-shell-resolve'
 
 function pathOnly(href: string): string {
   return href.split('?')[0] ?? href
@@ -69,32 +65,15 @@ function MoreIcon({ className }: { className?: string }) {
 }
 
 function tabsFor(shell: PortalShell): AppTab[] {
-  if (shell.kind === 'buchhaltung') return getBuchhaltungTabs()
-  if (shell.kind === 'staff') return getStaffTabs(true)
-  return getCustomerTabs({
-    showContentKalender: shell.showContentKalender,
-    projectId: shell.projectId ?? undefined,
-    companyId: shell.companyId ?? undefined,
-  })
+  return tabsForPortal(shell)
 }
 
 function moreLinksFor(shell: PortalShell): MoreLink[] {
-  if (shell.kind === 'buchhaltung') return []
-  if (shell.kind === 'staff') return STAFF_MORE_LINKS
-  return CUSTOMER_MORE_LINKS
+  return moreLinksForPortal(shell.kind)
 }
 
 function desktopLinksFor(shell: PortalShell): MoreLink[] {
-  if (shell.kind === 'buchhaltung') return [{ label: 'Buchhaltung', href: '/admin/buchhaltung' }]
-  if (shell.kind === 'staff') {
-    return STAFF_DESKTOP_LINKS.filter((link) => link.href !== '/content-kalender' || shell.showContentKalender)
-  }
-  return [
-    ...tabsFor(shell)
-      .filter((tab) => tab.id !== 'mehr')
-      .map((tab) => ({ label: tab.label === 'Content' ? 'Content-Kalender' : tab.label, href: tab.href })),
-    { label: 'Kalender abonnieren', href: '/kalender-abo' },
-  ]
+  return desktopLinksForPortal(shell)
 }
 
 export function AppHeader({

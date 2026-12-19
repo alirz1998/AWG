@@ -27,35 +27,61 @@ const ROLE_SELECT =
 const ROLE_SELECT_FALLBACK =
   'role, project_id, projects(id, service_type, status, companies(id, name, kundennummer))'
 
+async function readUser(): Promise<User | null> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser()
+  if (error) throw error
+  return user
+}
+
 export const getAuthUser = cache(async (): Promise<User | null> => {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return null
   }
 
   try {
-    const supabase = await createClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-    return user
+    return await readUser()
   } catch {
-    return null
+    try {
+      return await readUser()
+    } catch {
+      return null
+    }
   }
 })
 
-export const getUserProjectRoles = cache(async (): Promise<AuthRoleRow[]> => {
-  const user = await getAuthUser()
-  if (!user) return []
-
+async function loadRoles(): Promise<AuthRoleRow[]> {
   const supabase = await createClient()
   const withBlog = await supabase.from('user_project_roles').select(ROLE_SELECT)
   const missingColumn = (withBlog.error?.message ?? '').toLowerCase().includes('metricool_blog_id')
+  if (withBlog.error && !missingColumn) {
+    throw withBlog.error
+  }
   if (!missingColumn) {
     return (withBlog.data ?? []) as AuthRoleRow[]
   }
 
   const fallback = await supabase.from('user_project_roles').select(ROLE_SELECT_FALLBACK)
+  if (fallback.error) throw fallback.error
   return (fallback.data ?? []) as AuthRoleRow[]
+}
+
+export const getUserProjectRoles = cache(async (): Promise<AuthRoleRow[]> => {
+  const user = await getAuthUser()
+  if (!user) return []
+
+  try {
+    return await loadRoles()
+  } catch {
+    try {
+      return await loadRoles()
+    } catch {
+      return []
+    }
+  }
 })
 
 export function unwrapOne<T>(value: T | T[] | null | undefined): T | null {

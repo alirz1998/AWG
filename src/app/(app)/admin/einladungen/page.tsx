@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { SERVICE_LABELS, ROLE_LABELS } from '@/lib/labels'
 import DeleteItemButton from '@/components/DeleteItemButton'
+import { inviteDeliveryHint, sendInviteEmail } from '@/lib/invite-client'
 
 type ProjectOption = {
   id: string
@@ -53,6 +54,7 @@ export default function AdminEinladungenPage() {
   const [invitations, setInvitations] = useState<InvitationRow[]>([])
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
   const loadInvitations = useCallback(() => {
@@ -84,17 +86,21 @@ export default function AdminEinladungenPage() {
       return
     }
 
-    const { error: inviteError } = await supabase
+    const { data: invite, error: inviteError } = await supabase
       .from('invitations')
       .insert({ email, company_id: projectRow.company_id, project_id: projectId, role })
+      .select('token')
+      .single()
 
-    setLoading(false)
-
-    if (inviteError) {
+    if (inviteError || !invite) {
+      setLoading(false)
       setError('Einladung konnte nicht angelegt werden.')
       return
     }
 
+    const delivery = await sendInviteEmail(invite.token)
+    setLoading(false)
+    setNotice(inviteDeliveryHint(delivery))
     setEmail('')
     loadInvitations()
   }
@@ -111,10 +117,11 @@ export default function AdminEinladungenPage() {
       <Link href="/dashboard" className="text-sm text-white/60 underline">
         ← Zurück zum Dashboard
       </Link>
-      <h1 className="mb-1 mt-4 text-2xl font-light">Person einladen</h1>
+      <h1 className="mb-1 mt-4 text-2xl font-light">Kunde / Person einladen</h1>
       <p className="mb-6 text-sm text-white/60">
-        Lädt eine neue Person zu einem bestehenden Projekt ein. Für einen komplett neuen Kunden
-        oder ein neues Projekt: siehe „Kunde hinzufügen“ bzw. „Projekt hinzufügen“ im Menü.
+        Lädt eine neue Person zu einem bestehenden Kundenprojekt ein und sendet die AWG-Einladungs-E-Mail.
+        Ein neues Team-Mitglied lädst du unter Mehr → Team ein. Für einen komplett neuen Kunden zuerst
+        „+ Kunde“ anlegen.
       </p>
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -165,13 +172,14 @@ export default function AdminEinladungenPage() {
         </div>
 
         {error && <p className="text-sm text-red-400">{error}</p>}
+        {notice && <p className="text-sm text-green-300">{notice}</p>}
 
         <button
           type="submit"
           disabled={loading}
           className="w-full rounded-full bg-[var(--cta)] px-4 py-3 font-medium text-[var(--cta-text)] transition active:scale-95 disabled:opacity-50 disabled:active:scale-100"
         >
-          {loading ? 'Wird erstellt...' : 'Einladungslink erstellen'}
+          {loading ? 'Wird gesendet...' : 'Einladung senden'}
         </button>
       </form>
 
