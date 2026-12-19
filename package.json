@@ -17,6 +17,7 @@
     "jscanify": "^1.4.3",
     "next": "16.5.3",
     "nodemailer": "^10.6.8",
+    "pdf-lib": "^1.17.1",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },

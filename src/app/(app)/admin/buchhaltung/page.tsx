@@ -150,6 +150,7 @@ export default function AdminBuchhaltungPage() {
     <div className="mx-auto max-w-lg p-8">
       {scannerMode && (
         <DocumentScanner
+          filePrefix="rechnung"
           onCapture={(capturedFile) => {
             if (scannerMode === 'replace' && replacingId) {
               handleReplace(replacingId, capturedFile)
@@ -171,8 +172,8 @@ export default function AdminBuchhaltungPage() {
       </Link>
       <h1 className="mb-1 mt-4 text-2xl font-light">Buchhaltung</h1>
       <p className="mb-6 text-sm text-white/70">
-        Rechnung mit der Kamera scannen (Kanten werden automatisch erkannt und
-        zurechtgeschnitten) und nach Monat ablegen.
+        Rechnung mit der Kamera scannen (Ecken-Korrektur, Dokument-Filter &
+        Mehrseiten-PDF) und nach Monat ablegen.
       </p>
 
       <form onSubmit={handleSubmit} className="space-y-4">
