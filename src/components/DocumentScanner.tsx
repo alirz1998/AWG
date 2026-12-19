@@ -11,6 +11,7 @@ import {
   CORNER_KEYS,
   defaultInsetCorners,
   isCompleteCorners,
+  isUsableQuad,
   outputSizeForCorners,
   rotateCanvas90,
   rotateCorners90,
@@ -101,6 +102,20 @@ function lerpPoint(from: Point, to: Point, t: number): Point {
 
 function stopStream(stream: MediaStream | null) {
   stream?.getTracks().forEach((track) => track.stop())
+}
+
+function cameraErrorMessage(err: unknown): string {
+  const name = err instanceof DOMException ? err.name : ''
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+    return 'Kamerazugriff wurde verweigert.'
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return 'Keine Kamera gefunden.'
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return 'Kamera ist gerade nicht verfügbar.'
+  }
+  return 'Kamera konnte nicht gestartet werden.'
 }
 
 function detectCorners(scanner: Scanner | null, frame: HTMLCanvasElement): CornerPoints | null {
@@ -279,7 +294,7 @@ export default function DocumentScanner({
 
     start().catch((err) => {
       if (!cancelled) {
-        setCameraError(err instanceof Error ? err.message : 'Kamera konnte nicht gestartet werden.')
+        setCameraError(cameraErrorMessage(err))
       }
     })
 
@@ -316,12 +331,15 @@ export default function DocumentScanner({
       const stage = cropStageRef.current
       if (!stage || !stillSize.width || !stillSize.height) return
       const rect = stage.getBoundingClientRect()
-      const scale = Math.min(rect.width / stillSize.width, rect.height / stillSize.height)
+      const pad = HANDLE_SIZE / 2
+      const innerWidth = Math.max(rect.width - pad * 2, 1)
+      const innerHeight = Math.max(rect.height - pad * 2, 1)
+      const scale = Math.min(innerWidth / stillSize.width, innerHeight / stillSize.height)
       const width = stillSize.width * scale
       const height = stillSize.height * scale
       setDisplay({
-        left: (rect.width - width) / 2,
-        top: (rect.height - height) / 2,
+        left: pad + (innerWidth - width) / 2,
+        top: pad + (innerHeight - height) / 2,
         width,
         height,
       })
@@ -417,6 +435,10 @@ export default function DocumentScanner({
   async function goToFilter() {
     const source = stillCanvasRef.current
     if (!source || !corners) return
+    if (!isUsableQuad(corners, source.width, source.height)) {
+      setActionError('Bitte die vier Ecken so setzen, dass sie das Dokument umschließen.')
+      return
+    }
     setBusyLabel('Dokument wird entzerrt...')
     setActionError(null)
     await new Promise((resolve) => window.setTimeout(resolve, 20))
@@ -548,7 +570,7 @@ export default function DocumentScanner({
           </div>
           <div
             ref={cropStageRef}
-            className="relative mx-4 mt-3 min-h-0 flex-1 touch-none overflow-hidden rounded-2xl bg-black"
+            className="relative mx-4 mt-3 min-h-0 flex-1 touch-none overflow-hidden rounded-2xl bg-black p-7"
             style={{ touchAction: 'none' }}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -679,7 +701,7 @@ export default function DocumentScanner({
               {pages.map((page, index) => (
                 <li key={page.id} className="overflow-hidden rounded-2xl border border-[var(--hairline)] bg-[var(--card)]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={page.previewUrl} alt={`Seite ${index + 1}`} className="aspect-[3/4] w-full object-cover" />
+                  <img src={page.previewUrl} alt={`Seite ${index + 1}`} className="h-40 w-full bg-black object-contain" />
                   <div className="flex items-center justify-between px-3 py-2 text-sm">
                     <span>Seite {index + 1}</span>
                     <button

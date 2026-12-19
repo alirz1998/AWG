@@ -55,6 +55,32 @@ export function defaultInsetCorners(width: number, height: number, inset = DEFAU
   }
 }
 
+export function isUsableQuad(corners: CornerPoints, width: number, height: number): boolean {
+  const points = [
+    corners.topLeftCorner,
+    corners.topRightCorner,
+    corners.bottomRightCorner,
+    corners.bottomLeftCorner,
+  ]
+
+  let area = 0
+  for (let i = 0; i < points.length; i++) {
+    const current = points[i]
+    const next = points[(i + 1) % points.length]
+    area += current.x * next.y - next.x * current.y
+  }
+  if (Math.abs(area) / 2 < width * height * 0.02) return false
+
+  const cross = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+  const turns = [
+    cross(points[0], points[1], points[2]),
+    cross(points[1], points[2], points[3]),
+    cross(points[2], points[3], points[0]),
+    cross(points[3], points[0], points[1]),
+  ]
+  return turns.every((value) => value > 0) || turns.every((value) => value < 0)
+}
+
 export function isCompleteCorners(corners: Partial<CornerPoints> | null | undefined): corners is CornerPoints {
   return Boolean(
     corners?.topLeftCorner && corners.topRightCorner && corners.bottomLeftCorner && corners.bottomRightCorner
@@ -193,7 +219,7 @@ export function warpPerspectiveCanvas(
   output.width = outWidth
   output.height = outHeight
   const outCtx = output.getContext('2d')
-  const srcCtx = source.getContext('2d')
+  const srcCtx = source.getContext('2d', { willReadFrequently: true })
   if (!outCtx || !srcCtx) return output
 
   const homography = homographyFromQuads(
@@ -315,7 +341,7 @@ function processPixels(
   const canvas = document.createElement('canvas')
   canvas.width = source.width
   canvas.height = source.height
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return source
   ctx.drawImage(source, 0, 0)
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
