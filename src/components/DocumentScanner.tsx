@@ -431,6 +431,7 @@ export default function DocumentScanner({
     if (!corner) return
     const point = clientToImage(event.clientX, event.clientY)
     if (!point) return
+    setActionError(null)
     setCorners((current) => (current ? { ...current, [corner]: point } : current))
   }
 
