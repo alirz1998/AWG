@@ -111,7 +111,7 @@ export function AppHeader({
     <header className="sticky top-0 z-40 border-b border-[var(--hairline)] bg-[var(--background)]/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
       <div className="mx-auto flex min-h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
         <Link href="/dashboard" className="inline-flex items-center" aria-label="AWG Übersicht">
-          <AwgLogo className="h-7 w-auto sm:h-8" />
+          <AwgLogo className="h-9 w-auto sm:h-10" />
         </Link>
         <nav aria-label="Hauptnavigation" className="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex">
           {links.map((link) => {
