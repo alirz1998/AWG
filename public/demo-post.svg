@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350" role="img" aria-label="Post 4:5">
+  <rect width="1080" height="1350" fill="#666350"/>
+  <rect x="40" y="40" width="1000" height="1270" fill="none" stroke="#f4efe4" stroke-width="8"/>
+  <text x="540" y="130" text-anchor="middle" font-family="Georgia, serif" font-size="64" fill="#f4efe4">4:5 Post</text>
+  <text x="540" y="1240" text-anchor="middle" font-family="Georgia, serif" font-size="44" fill="#f4efe4">Unterer Rand sichtbar</text>
+</svg>

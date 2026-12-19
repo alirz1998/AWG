@@ -291,6 +291,7 @@ const DEMO_DRAFTS: DemoDraft[] = [
       draft: false,
       autoPublish: true,
       isAiGenerated: true,
+      media: ['/demo-reel.mp4'],
     },
     {
       day: 7,
@@ -302,6 +303,7 @@ const DEMO_DRAFTS: DemoDraft[] = [
       draft: true,
       autoPublish: false,
       isAiGenerated: false,
+      media: ['/demo-reel.svg'],
     },
     {
       day: 11,
@@ -313,6 +315,7 @@ const DEMO_DRAFTS: DemoDraft[] = [
       draft: false,
       autoPublish: true,
       isAiGenerated: false,
+      media: ['/demo-post.svg'],
     },
     {
       day: 16,
@@ -324,6 +327,7 @@ const DEMO_DRAFTS: DemoDraft[] = [
       draft: false,
       autoPublish: false,
       isAiGenerated: true,
+      media: ['/demo-square.svg'],
     },
     {
       day: 21,
@@ -338,7 +342,7 @@ const DEMO_DRAFTS: DemoDraft[] = [
       draft: false,
       autoPublish: true,
       isAiGenerated: false,
-      media: ['/demo-beitrag.svg'],
+      media: ['/demo-post.svg', '/demo-square.svg', '/demo-video.svg'],
     },
     {
       day: 26,
@@ -350,6 +354,7 @@ const DEMO_DRAFTS: DemoDraft[] = [
       draft: false,
       autoPublish: false,
       isAiGenerated: false,
+      media: ['/demo-video.mp4'],
     },
 ]
 
@@ -400,7 +405,7 @@ function currentWeekDrafts(month: string): DemoDraft[] {
       draft: false,
       autoPublish: true,
       isAiGenerated: false,
-      media: ['/demo-beitrag.svg'],
+      media: ['/demo-reel.mp4'],
     },
     {
       day: 0,

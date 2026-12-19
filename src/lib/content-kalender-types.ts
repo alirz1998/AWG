@@ -25,6 +25,8 @@ export type ContentCalendarPayload = {
   /** Staff-Vorschau: demo, echte Firma, oder null im normalen Admin-/Kundenmodus. */
   preview: 'demo' | 'company' | null
   error: string | null
+  /** Kunde ohne Social-Media-Projekt und ohne Metricool-Brand. */
+  unavailable: boolean
 }
 
 export type ApprovalStatus = 'pending' | 'approved' | 'changes_requested' | 'rejected'
@@ -83,5 +85,6 @@ export function emptyCalendarPayload(month: string, isStaff: boolean): ContentCa
     demo: false,
     preview: null,
     error: null,
+    unavailable: false,
   }
 }

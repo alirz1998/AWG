@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useId, useState } from 'react'
+import { usePathname } from 'next/navigation'
 
 const DISMISS_KEY = 'awg-pwa-install-dismissed'
 const MOBILE_QUERY = '(max-width: 1023px)'
@@ -98,6 +99,7 @@ function AddHomeIcon() {
 
 export default function InstallGuide() {
   const titleId = useId()
+  const editorial = usePathname() === '/dashboard'
   const [mode, setMode] = useState<Mode>('pending')
   const [busy, setBusy] = useState(false)
 
@@ -196,7 +198,13 @@ export default function InstallGuide() {
 
   return (
     <section aria-labelledby={titleId} className="px-3 pt-3 lg:hidden">
-      <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-3 shadow-sm">
+      <div
+        className={`rounded-2xl p-3 shadow-sm ${
+          editorial
+            ? 'border border-[var(--awg-hairline)] bg-white text-[var(--awg-dark)]'
+            : 'border border-white/10 bg-[var(--surface)]'
+        }`}
+      >
         <div className="flex items-start gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -214,7 +222,9 @@ export default function InstallGuide() {
               <button
                 type="button"
                 onClick={onDismiss}
-                className="inline-flex min-h-11 shrink-0 items-center px-2 text-sm text-white/70 transition hover:text-white"
+                className={`inline-flex min-h-11 shrink-0 items-center px-2 text-sm transition ${
+                  editorial ? 'text-[var(--awg-muted-strong)] hover:text-[var(--awg-dark)]' : 'text-white/70 hover:text-white'
+                }`}
               >
                 Später
               </button>
@@ -222,34 +232,46 @@ export default function InstallGuide() {
 
             {mode === 'install' ? (
               <>
-                <p className="text-sm text-white/75">Öffnet sich wie eine App, ohne Browser-Leiste.</p>
+                <p className={`text-sm ${editorial ? 'text-[var(--awg-muted-strong)]' : 'text-white/75'}`}>
+                  Öffnet sich wie eine App, ohne Browser-Leiste.
+                </p>
                 <button
                   type="button"
                   onClick={onInstall}
                   disabled={busy}
-                  className="mt-2 inline-flex min-h-11 items-center justify-center rounded-full bg-white px-4 text-sm font-medium text-[#2a2920] transition active:scale-[0.98] disabled:opacity-60"
+                  className={`mt-2 inline-flex min-h-11 items-center justify-center rounded-full px-4 text-sm font-medium transition active:scale-[0.98] disabled:opacity-60 ${
+                    editorial ? 'bg-[var(--awg-dark)] text-white' : 'bg-white text-[#2a2920]'
+                  }`}
                 >
                   Als App installieren
                 </button>
               </>
             ) : (
-              <ol className="mt-1 list-none space-y-1.5 p-0 text-sm text-white/85">
+              <ol className={`mt-1 list-none space-y-1.5 p-0 text-sm ${editorial ? 'text-[var(--awg-muted-strong)]' : 'text-white/85'}`}>
                 <li className="flex items-center gap-2">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-medium text-white">
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-medium ${
+                      editorial ? 'bg-[var(--awg-canvas-muted)] text-[var(--awg-dark)]' : 'bg-white/10 text-white'
+                    }`}
+                  >
                     1
                   </span>
                   <ShareIcon />
                   <span>
-                    Unten auf <span className="font-medium text-white">Teilen</span> tippen
+                    Unten auf <span className={`font-medium ${editorial ? 'text-[var(--awg-dark)]' : 'text-white'}`}>Teilen</span> tippen
                   </span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-medium text-white">
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-medium ${
+                      editorial ? 'bg-[var(--awg-canvas-muted)] text-[var(--awg-dark)]' : 'bg-white/10 text-white'
+                    }`}
+                  >
                     2
                   </span>
                   <AddHomeIcon />
                   <span>
-                    <span className="font-medium text-white">„Zum Home-Bildschirm“</span> wählen
+                    <span className={`font-medium ${editorial ? 'text-[var(--awg-dark)]' : 'text-white'}`}>„Zum Home-Bildschirm“</span> wählen
                   </span>
                 </li>
               </ol>

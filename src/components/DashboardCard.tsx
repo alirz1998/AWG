@@ -29,43 +29,27 @@ export function AnimatedNumber({ value, delay = 0 }: { value: number; delay?: nu
 
 export default function DashboardCard({
   href,
-  icon,
-  accent,
-  delay = 0,
-  badge,
+  label,
+  hint,
   children,
 }: {
   href: string
-  icon: React.ReactNode
-  accent: string
-  delay?: number
-  badge?: boolean
+  label: string
+  hint?: string
   children: React.ReactNode
 }) {
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => {
-    const t = setTimeout(() => setMounted(true), delay)
-    return () => clearTimeout(t)
-  }, [delay])
-
   return (
     <Link
       href={href}
-      className={`relative flex flex-col gap-2 rounded-2xl bg-[var(--card)] p-4 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-lg hover:brightness-110 active:scale-95 ${
-        mounted ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
-      }`}
+      className="flex min-h-[7.5rem] flex-col justify-between rounded-2xl border border-[var(--awg-hairline)] bg-white px-4 py-4 transition hover:border-[var(--awg-dark)]/20 hover:bg-[#fcfcfb] active:scale-[0.99] sm:min-h-[8.25rem] sm:px-5 sm:py-5"
     >
-      {badge && (
-        <span className="absolute right-3 top-3 flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-400" />
+      <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-[var(--awg-muted)]">{label}</span>
+      <span className="mt-4 flex min-w-0 flex-col gap-1">
+        <span className="truncate text-[1.65rem] font-light leading-none tracking-tight text-[var(--awg-dark)] sm:text-3xl">
+          {children}
         </span>
-      )}
-      <span className={`flex h-9 w-9 items-center justify-center rounded-full ${accent}`}>
-        {icon}
+        {hint ? <span className="truncate text-sm text-[var(--awg-muted-strong)]">{hint}</span> : null}
       </span>
-      {children}
     </Link>
   )
 }

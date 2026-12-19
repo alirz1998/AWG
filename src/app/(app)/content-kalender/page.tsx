@@ -84,6 +84,7 @@ export default async function ContentKalenderPage({
       weekMonday: monday,
     })
     if (refreshed.unauthorized) redirect('/login')
+    if (refreshed.payload.unavailable) redirect('/content-kalender')
     redirect(
       contentKalenderHref({
         month: monday ? monday.slice(0, 7) : parsed.month,
@@ -102,6 +103,21 @@ export default async function ContentKalenderPage({
     weekMonday: monday,
   })
   if (loaded.unauthorized) redirect('/login')
+
+  if (loaded.payload.unavailable) {
+    return (
+      <div className="mx-auto max-w-3xl px-3 py-8 sm:px-8">
+        <Link href="/dashboard" className="text-sm text-white/60 underline">
+          ← Zurück zur Übersicht
+        </Link>
+        <h1 className="mb-3 mt-4 text-2xl font-light">Content-Kalender</h1>
+        <p className="rounded-2xl bg-[var(--card)] px-4 py-4 text-sm leading-relaxed text-white/80">
+          Der Content-Kalender ist für Kundinnen und Kunden mit Social-Media-Betreuung oder einer verknüpften
+          Metricool-Marke verfügbar. Für dieses Konto ist derzeit keine Social-Media-Betreuung hinterlegt.
+        </p>
+      </div>
+    )
+  }
 
   return (
     <ContentKalender payload={loaded.payload} ansicht={ansicht} week={monday} hinweis={params.hinweis ?? null} />

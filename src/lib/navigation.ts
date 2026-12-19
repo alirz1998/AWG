@@ -79,25 +79,31 @@ export const STAFF_NAV_ITEMS: NavItem[] = [
     description: 'Eine Rechnung scannen und nach Monat abgelegt an die Buchhaltung übergeben',
     group: 'Buchhaltung',
   },
-  {
-    label: 'Fragebogen-Vorschau',
-    href: '/fragebogen',
-    description: 'Den 12-Fragen-Fragebogen in der Admin-Vorschau durchklicken, ohne Antworten zu speichern',
-  },
 ]
 
-export function getClientNavItems(projectId: string, serviceType: string, companyId?: string): NavItem[] {
+export function getClientNavItems(
+  projectId: string,
+  serviceType: string,
+  companyId?: string,
+  showContentKalender = true,
+): NavItem[] {
   const items: NavItem[] = [
     {
       label: 'Übersicht',
       href: `/dashboard?project=${projectId}`,
       description: 'Die Projektübersicht mit Status, Terminen und Unterlagen',
     },
-    {
+  ]
+
+  if (showContentKalender) {
+    items.push({
       label: 'Content-Kalender',
       href: companyId ? `/content-kalender?companyId=${companyId}` : '/content-kalender',
       description: 'Geplante Social-Media-Beiträge in Monat, Woche und Liste ansehen',
-    },
+    })
+  }
+
+  items.push(
     {
       label: 'Zielgruppenanalyse ausfüllen',
       href: `/fragebogen?project=${projectId}`,
@@ -128,7 +134,7 @@ export function getClientNavItems(projectId: string, serviceType: string, compan
       href: '/kalender-abo',
       description: 'Termine, Deadlines und Meetings für dein Projekt automatisch in deinem eigenen Kalender (z. B. Apple Kalender) anzeigen lassen',
     },
-  ]
+  )
 
   if (hasDeadlines(serviceType)) {
     items.push({
