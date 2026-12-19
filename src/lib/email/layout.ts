@@ -9,7 +9,7 @@ export const AWG_EMAIL = {
   ctaText: '#f7f5ee',
   footer: '#b5b2a3',
   siteUrl: 'https://awgit.at',
-  contactUrl: 'https://awgit.at/kontact',
+  contactUrl: 'https://awgit.at/kontakt',
   impressumUrl: 'https://awgit.at/impressum',
 } as const
 
@@ -71,8 +71,8 @@ export function renderAwgEmailHtml(content: AwgEmailContent): string {
     : ''
 
   const replyNote = content.transactional === false
-    ? `Fragen? Schreib uns über <a href="${AWG_EMAIL.contactUrl}" style="color:${AWG_EMAIL.footer};">awgit.at/kontact</a>.`
-    : `Bitte antworte nicht auf diese E-Mail. Bei Fragen erreichst du uns unter <a href="${AWG_EMAIL.contactUrl}" style="color:${AWG_EMAIL.footer};">awgit.at/kontact</a>.`
+    ? `Fragen? Schreib uns über <a href="${AWG_EMAIL.contactUrl}" style="color:${AWG_EMAIL.footer};">awgit.at/kontakt</a>.`
+    : `Bitte antworte nicht auf diese E-Mail. Bei Fragen erreichst du uns unter <a href="${AWG_EMAIL.contactUrl}" style="color:${AWG_EMAIL.footer};">awgit.at/kontakt</a>.`
 
   return `<!DOCTYPE html>
 <html lang="de">
@@ -140,8 +140,8 @@ export function renderAwgEmailText(content: AwgEmailContent): string {
     'Application World GmbH · AWG Werbeagentur',
     'https://awgit.at',
     content.transactional === false
-      ? 'Kontakt: https://awgit.at/kontact'
-      : 'Bitte antworte nicht auf diese E-Mail. Kontakt: https://awgit.at/kontact',
+      ? 'Kontakt: https://awgit.at/kontakt'
+      : 'Bitte antworte nicht auf diese E-Mail. Kontakt: https://awgit.at/kontakt',
   )
   return lines.join('\n')
 }

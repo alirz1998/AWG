@@ -27,7 +27,9 @@ export default function LoginPage() {
       return
     }
 
-    router.push('/dashboard')
+    const next = new URLSearchParams(window.location.search).get('next')
+    const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard'
+    router.push(safeNext)
   }
 
   return (

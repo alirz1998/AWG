@@ -95,3 +95,9 @@ Erledigt seit der ersten Version:
 ## Deployment
 Sobald es lokal läuft: Projekt auf GitHub pushen, dann auf vercel.com importieren
 und die gleichen Umgebungsvariablen dort eintragen.
+
+Für den E-Mail-Versand in Vercel `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+`SMTP_PASS` und optional `SMTP_FROM` setzen. `RESEND_API_KEY` und
+`RESEND_FROM_EMAIL` nur als Fallback, wenn SMTP nicht konfiguriert ist.
+`SUPABASE_SERVICE_ROLE_KEY` bleibt serverseitig und wird für die
+Einladungsregistrierung ohne zweite Bestätigungsmail gebraucht.

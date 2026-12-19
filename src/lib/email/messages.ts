@@ -73,7 +73,7 @@ export function invitationEmail(input: {
       'Hallo,',
       intro,
       details ? escapeHtml(details) : 'Über den folgenden Link legst du dein Konto an und startest das Onboarding.',
-      'Danach kannst du dich mit deiner E-Mail-Adresse und deinem Passwort anmelden.',
+      'Danach bist du direkt im Portal angemeldet. Eine zweite Bestätigungs-E-Mail brauchst du nicht.',
     ].filter((paragraph) => paragraph.length > 0),
     cta: { label: 'Einladung annehmen', href: input.inviteUrl },
     footnote: 'Wenn du diese Einladung nicht erwartet hast, kannst du diese E-Mail ignorieren.',
@@ -93,7 +93,7 @@ export function invitationEmail(input: {
             ? `du wurdest eingeladen, dem AWG-Kundenportal für ${company} beizutreten.`
             : 'du wurdest eingeladen, dem AWG-Kundenportal beizutreten.',
         details || 'Über den folgenden Link legst du dein Konto an und startest das Onboarding.',
-        'Danach kannst du dich mit deiner E-Mail-Adresse und deinem Passwort anmelden.',
+        'Danach bist du direkt im Portal angemeldet. Eine zweite Bestätigungs-E-Mail brauchst du nicht.',
       ],
     }),
   }

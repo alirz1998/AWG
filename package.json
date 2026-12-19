@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-tests.mjs --test src/lib/metricool-model.test.ts src/lib/content-kalender-present.test.ts src/lib/content-kalender-access.test.ts src/lib/portal-shell-resolve.test.ts src/lib/email/layout.test.ts",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-tests.mjs --test src/lib/metricool-model.test.ts src/lib/content-kalender-present.test.ts src/lib/content-kalender-access.test.ts src/lib/portal-shell-resolve.test.ts src/lib/email/layout.test.ts src/lib/email/transport.test.ts src/lib/invitation-registration.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -16,12 +16,14 @@
     "@supabase/supabase-js": "^2.116.0",
     "jscanify": "^1.4.3",
     "next": "16.5.3",
+    "nodemailer": "^10.6.8",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
