@@ -1,6 +1,26 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  applyFilter,
+  buildPdfFile,
+  canvasToJpegBlob,
+  canvasToJpegBytes,
+  clampPoint,
+  cloneCorners,
+  CORNER_KEYS,
+  defaultInsetCorners,
+  isCompleteCorners,
+  outputSizeForCorners,
+  rotateCanvas90,
+  rotateCorners90,
+  warpPerspectiveCanvas,
+  type CornerKey,
+  type CornerPoints,
+  type FilterPreset,
+  type Point,
+  type ScannedPage,
+} from '@/lib/document-scan'
 
 declare global {
   interface Window {
@@ -13,13 +33,6 @@ declare global {
 }
 
 type CvMat = { delete: () => void }
-type Point = { x: number; y: number }
-type CornerPoints = {
-  topLeftCorner: Point
-  topRightCorner: Point
-  bottomLeftCorner: Point
-  bottomRightCorner: Point
-}
 
 type Scanner = {
   extractPaper: (
@@ -27,15 +40,22 @@ type Scanner = {
     width: number,
     height: number,
     cornerPoints?: CornerPoints
-  ) => HTMLCanvasElement
+  ) => HTMLCanvasElement | null
   findPaperContour: (img: CvMat) => CvMat | null
   getCornerPoints: (contour: CvMat) => Partial<CornerPoints>
 }
 
-// Wie stark neue Kantenerkennungen die zuletzt gezeigte Kontur nachziehen
-// (0 = bleibt starr, 1 = folgt sofort jedem Wackler der Erkennung).
+type Step = 'camera' | 'crop' | 'filter' | 'pages'
+
 const SMOOTHING = 0.35
 const DETECTION_INTERVAL_MS = 150
+const HANDLE_SIZE = 52
+
+const FILTERS: { id: FilterPreset; label: string }[] = [
+  { id: 'dokument', label: 'Dokument' },
+  { id: 'schwarzweiss', label: 'Schwarz-Weiß' },
+  { id: 'original', label: 'Original' },
+]
 
 function loadOpenCv(): Promise<void> {
   if (window.cv?.getBuildInformation) return Promise.resolve()
@@ -43,7 +63,19 @@ function loadOpenCv(): Promise<void> {
   return new Promise((resolve, reject) => {
     const existing = document.getElementById('opencv-script')
     if (existing) {
-      existing.addEventListener('load', () => resolve())
+      const waitForRuntime = () => {
+        if (window.cv?.getBuildInformation) {
+          resolve()
+          return
+        }
+        if (window.cv) {
+          window.cv.onRuntimeInitialized = () => resolve()
+          return
+        }
+        window.setTimeout(waitForRuntime, 50)
+      }
+      existing.addEventListener('load', waitForRuntime)
+      waitForRuntime()
       return
     }
 
@@ -67,208 +99,634 @@ function lerpPoint(from: Point, to: Point, t: number): Point {
   return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t }
 }
 
-function distance(a: Point, b: Point): number {
-  return Math.hypot(a.x - b.x, a.y - b.y)
+function stopStream(stream: MediaStream | null) {
+  stream?.getTracks().forEach((track) => track.stop())
 }
 
-function isComplete(corners: Partial<CornerPoints>): corners is CornerPoints {
-  return Boolean(
-    corners.topLeftCorner && corners.topRightCorner && corners.bottomLeftCorner && corners.bottomRightCorner
-  )
+function detectCorners(scanner: Scanner | null, frame: HTMLCanvasElement): CornerPoints | null {
+  const cv = window.cv
+  if (!scanner || !cv?.imread) return null
+
+  try {
+    const img = cv.imread(frame)
+    const contour = scanner.findPaperContour(img)
+    const detected = contour ? scanner.getCornerPoints(contour) : null
+    contour?.delete()
+    img.delete()
+    return detected && isCompleteCorners(detected) ? detected : null
+  } catch {
+    return null
+  }
+}
+
+function warpPage(
+  scanner: Scanner | null,
+  source: HTMLCanvasElement,
+  corners: CornerPoints
+): HTMLCanvasElement {
+  const size = outputSizeForCorners(corners)
+
+  if (scanner && window.cv?.imread) {
+    try {
+      const warped = scanner.extractPaper(source, size.width, size.height, corners)
+      if (warped && warped.width > 0 && warped.height > 0) return warped
+    } catch {
+      // Canvas-Fallback, falls OpenCV die Entzerrung nicht schafft.
+    }
+  }
+
+  return warpPerspectiveCanvas(source, corners, size.width, size.height)
 }
 
 export default function DocumentScanner({
   onCapture,
   onCancel,
+  filePrefix = 'scan',
 }: {
   onCapture: (file: File) => void
   onCancel: () => void
+  filePrefix?: string
 }) {
   const videoRef = useRef<HTMLVideoElement>(null)
-  const frameCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
+  const cropStageRef = useRef<HTMLDivElement>(null)
+  const previewCanvasRef = useRef<HTMLCanvasElement>(null)
   const scannerRef = useRef<Scanner | null>(null)
+  const streamRef = useRef<MediaStream | null>(null)
+  const stillCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const warpedCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const smoothedCornersRef = useRef<CornerPoints | null>(null)
+  const dragCornerRef = useRef<CornerKey | null>(null)
+  const stillUrlRef = useRef<string | null>(null)
+  const pagesRef = useRef<ScannedPage[]>([])
 
-  const [ready, setReady] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [step, setStep] = useState<Step>('camera')
+  const [cameraReady, setCameraReady] = useState(false)
+  const [cameraError, setCameraError] = useState<string | null>(null)
+  const [stillUrl, setStillUrl] = useState<string | null>(null)
+  const [stillSize, setStillSize] = useState({ width: 0, height: 0 })
+  const [corners, setCorners] = useState<CornerPoints | null>(null)
+  const [filter, setFilter] = useState<FilterPreset>('dokument')
+  const [pages, setPages] = useState<ScannedPage[]>([])
+  const [busyLabel, setBusyLabel] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [display, setDisplay] = useState({ left: 0, top: 0, width: 0, height: 0 })
 
   useEffect(() => {
-    let stream: MediaStream | null = null
-    let intervalId: number | undefined
     let cancelled = false
 
+    loadOpenCv()
+      .then(async () => {
+        const { default: JScanify } = await import('jscanify/client')
+        if (cancelled) return
+        scannerRef.current = new JScanify() as unknown as Scanner
+      })
+      .catch(() => {
+        scannerRef.current = null
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (step !== 'camera') return
+
+    let cancelled = false
+    let intervalId: number | undefined
+    const frame = document.createElement('canvas')
+    const video = videoRef.current
+    smoothedCornersRef.current = null
+
     async function start() {
-      frameCanvasRef.current = document.createElement('canvas')
-
-      await loadOpenCv()
-      if (cancelled) return
-
-      const { default: JScanify } = await import('jscanify/client')
-      scannerRef.current = new JScanify() as unknown as Scanner
-
-      stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: 'environment',
           width: { ideal: 2560 },
           height: { ideal: 1440 },
         },
       })
+
       if (cancelled) {
-        stream.getTracks().forEach((track) => track.stop())
+        stopStream(stream)
         return
       }
 
-      const video = videoRef.current
-      if (!video) return
+      streamRef.current = stream
+      if (!video) {
+        stopStream(stream)
+        streamRef.current = null
+        return
+      }
+
       video.srcObject = stream
       await video.play()
-
-      setReady(true)
+      if (cancelled) return
+      setCameraReady(true)
 
       intervalId = window.setInterval(() => {
         const overlay = overlayRef.current
-        const frame = frameCanvasRef.current
+        const scanner = scannerRef.current
         const cv = window.cv
-        if (!video.videoWidth || !overlay || !frame || !scannerRef.current || !cv) return
+        if (!video.videoWidth || !overlay || !scanner || !cv?.imread) return
 
-        frame.width = video.videoWidth
-        frame.height = video.videoHeight
-        frame.getContext('2d')?.drawImage(video, 0, 0)
+        try {
+          frame.width = video.videoWidth
+          frame.height = video.videoHeight
+          frame.getContext('2d')?.drawImage(video, 0, 0)
 
-        const img = cv.imread(frame)
-        const contour = scannerRef.current.findPaperContour(img)
-        const detected = contour ? scannerRef.current.getCornerPoints(contour) : null
-        contour?.delete()
-        img.delete()
+          const img = cv.imread(frame)
+          const contour = scanner.findPaperContour(img)
+          const detected = contour ? scanner.getCornerPoints(contour) : null
+          contour?.delete()
+          img.delete()
 
-        if (detected && isComplete(detected)) {
-          const previous = smoothedCornersRef.current
-          smoothedCornersRef.current = previous
-            ? {
-                topLeftCorner: lerpPoint(previous.topLeftCorner, detected.topLeftCorner, SMOOTHING),
-                topRightCorner: lerpPoint(previous.topRightCorner, detected.topRightCorner, SMOOTHING),
-                bottomLeftCorner: lerpPoint(previous.bottomLeftCorner, detected.bottomLeftCorner, SMOOTHING),
-                bottomRightCorner: lerpPoint(previous.bottomRightCorner, detected.bottomRightCorner, SMOOTHING),
-              }
-            : detected
-        }
+          if (detected && isCompleteCorners(detected)) {
+            const previous = smoothedCornersRef.current
+            smoothedCornersRef.current = previous
+              ? {
+                  topLeftCorner: lerpPoint(previous.topLeftCorner, detected.topLeftCorner, SMOOTHING),
+                  topRightCorner: lerpPoint(previous.topRightCorner, detected.topRightCorner, SMOOTHING),
+                  bottomLeftCorner: lerpPoint(previous.bottomLeftCorner, detected.bottomLeftCorner, SMOOTHING),
+                  bottomRightCorner: lerpPoint(previous.bottomRightCorner, detected.bottomRightCorner, SMOOTHING),
+                }
+              : detected
+          }
 
-        // Nur die transparente Kontur zeichnen, nicht das Kamerabild selbst
-        // (das bleibt im <video>-Element und läuft dadurch flüssig statt
-        // in 150ms-Schritten zu ruckeln).
-        overlay.width = video.videoWidth
-        overlay.height = video.videoHeight
-        const ctx = overlay.getContext('2d')
-        ctx?.clearRect(0, 0, overlay.width, overlay.height)
+          overlay.width = video.videoWidth
+          overlay.height = video.videoHeight
+          const ctx = overlay.getContext('2d')
+          ctx?.clearRect(0, 0, overlay.width, overlay.height)
 
-        const corners = smoothedCornersRef.current
-        if (ctx && corners) {
-          ctx.strokeStyle = '#ff8a00'
-          ctx.lineWidth = 6
-          ctx.beginPath()
-          ctx.moveTo(corners.topLeftCorner.x, corners.topLeftCorner.y)
-          ctx.lineTo(corners.topRightCorner.x, corners.topRightCorner.y)
-          ctx.lineTo(corners.bottomRightCorner.x, corners.bottomRightCorner.y)
-          ctx.lineTo(corners.bottomLeftCorner.x, corners.bottomLeftCorner.y)
-          ctx.closePath()
-          ctx.stroke()
+          const liveCorners = smoothedCornersRef.current
+          if (ctx && liveCorners) {
+            ctx.strokeStyle = '#f2f2f2'
+            ctx.lineWidth = 6
+            ctx.beginPath()
+            ctx.moveTo(liveCorners.topLeftCorner.x, liveCorners.topLeftCorner.y)
+            ctx.lineTo(liveCorners.topRightCorner.x, liveCorners.topRightCorner.y)
+            ctx.lineTo(liveCorners.bottomRightCorner.x, liveCorners.bottomRightCorner.y)
+            ctx.lineTo(liveCorners.bottomLeftCorner.x, liveCorners.bottomLeftCorner.y)
+            ctx.closePath()
+            ctx.stroke()
+          }
+        } catch {
+          // Kantenerkennung darf die Aufnahme nie blockieren.
         }
       }, DETECTION_INTERVAL_MS)
     }
 
     start().catch((err) => {
-      setError(err instanceof Error ? err.message : 'Kamera konnte nicht gestartet werden.')
+      if (!cancelled) {
+        setCameraError(err instanceof Error ? err.message : 'Kamera konnte nicht gestartet werden.')
+      }
     })
 
     return () => {
       cancelled = true
       if (intervalId) window.clearInterval(intervalId)
-      stream?.getTracks().forEach((track) => track.stop())
+      stopStream(streamRef.current)
+      streamRef.current = null
+      if (video) video.srcObject = null
+    }
+  }, [step])
+
+  useEffect(() => {
+    pagesRef.current = pages
+  }, [pages])
+
+  useEffect(() => {
+    stillUrlRef.current = stillUrl
+  }, [stillUrl])
+
+  useEffect(() => {
+    return () => {
+      stopStream(streamRef.current)
+      streamRef.current = null
+      if (stillUrlRef.current) URL.revokeObjectURL(stillUrlRef.current)
+      pagesRef.current.forEach((page) => URL.revokeObjectURL(page.previewUrl))
     }
   }, [])
 
+  useEffect(() => {
+    if (step !== 'crop') return
+
+    function measure() {
+      const stage = cropStageRef.current
+      if (!stage || !stillSize.width || !stillSize.height) return
+      const rect = stage.getBoundingClientRect()
+      const scale = Math.min(rect.width / stillSize.width, rect.height / stillSize.height)
+      const width = stillSize.width * scale
+      const height = stillSize.height * scale
+      setDisplay({
+        left: (rect.width - width) / 2,
+        top: (rect.height - height) / 2,
+        width,
+        height,
+      })
+    }
+
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [step, stillSize, stillUrl])
+
+  useEffect(() => {
+    if (step !== 'filter') return
+    const warped = warpedCanvasRef.current
+    const preview = previewCanvasRef.current
+    if (!warped || !preview) return
+
+    const filtered = applyFilter(warped, filter)
+    preview.width = filtered.width
+    preview.height = filtered.height
+    preview.getContext('2d')?.drawImage(filtered, 0, 0)
+  }, [step, filter])
+
+  function replaceStill(canvas: HTMLCanvasElement, nextCorners: CornerPoints) {
+    stillCanvasRef.current = canvas
+    setStillSize({ width: canvas.width, height: canvas.height })
+    setCorners(cloneCorners(nextCorners))
+    setStillUrl((previous) => {
+      if (previous?.startsWith('blob:')) URL.revokeObjectURL(previous)
+      return canvas.toDataURL('image/jpeg', 0.92)
+    })
+  }
+
+  function startCameraStep() {
+    setCameraReady(false)
+    setCameraError(null)
+    setStep('camera')
+  }
+
   function handleCapture() {
     const video = videoRef.current
-    const frame = frameCanvasRef.current
-    const corners = smoothedCornersRef.current
-    if (!video || !frame || !scannerRef.current || !video.videoWidth) return
+    if (!video || !video.videoWidth) return
 
+    const frame = document.createElement('canvas')
     frame.width = video.videoWidth
     frame.height = video.videoHeight
     frame.getContext('2d')?.drawImage(video, 0, 0)
 
-    // Ergebnisgröße an die tatsächlich erkannte Kontur anpassen, statt sie
-    // in ein festes Format zu zwingen (das hat vorher krumme/schmale
-    // Rechnungen verzerrt und dadurch unscharf wirken lassen).
-    const width = corners
-      ? Math.round(
-          Math.max(
-            distance(corners.topLeftCorner, corners.topRightCorner),
-            distance(corners.bottomLeftCorner, corners.bottomRightCorner)
-          )
-        )
-      : video.videoWidth
-    const height = corners
-      ? Math.round(
-          Math.max(
-            distance(corners.topLeftCorner, corners.bottomLeftCorner),
-            distance(corners.topRightCorner, corners.bottomRightCorner)
-          )
-        )
-      : video.videoHeight
+    const detected = detectCorners(scannerRef.current, frame) ?? smoothedCornersRef.current
+    const nextCorners =
+      detected && isCompleteCorners(detected)
+        ? detected
+        : defaultInsetCorners(frame.width, frame.height)
 
-    const resultCanvas = scannerRef.current.extractPaper(
-      frame,
-      Math.max(width, 1),
-      Math.max(height, 1),
-      corners ?? undefined
-    )
-
-    resultCanvas.toBlob(
-      (blob) => {
-        if (!blob) return
-        onCapture(new File([blob], `rechnung-${Date.now()}.jpg`, { type: 'image/jpeg' }))
-      },
-      'image/jpeg',
-      0.95
-    )
+    replaceStill(frame, nextCorners)
+    setActionError(null)
+    setStep('crop')
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black">
-      <div className="relative flex-1 overflow-hidden">
-        <video ref={videoRef} muted playsInline className="absolute inset-0 h-full w-full object-cover" />
-        <canvas ref={overlayRef} className="absolute inset-0 h-full w-full object-cover" />
-        {!ready && !error && (
-          <p className="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-white/70">
-            Kamera wird gestartet...
-          </p>
-        )}
-        {error && (
-          <p className="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-red-400">
-            {error}
-          </p>
-        )}
-      </div>
+  function handleRotate() {
+    const source = stillCanvasRef.current
+    if (!source || !corners) return
+    const rotated = rotateCanvas90(source)
+    replaceStill(rotated, rotateCorners90(corners, source.height))
+  }
 
-      <div className="flex items-center justify-center gap-4 bg-black p-6">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-full border border-white/30 px-5 py-3 text-sm font-medium text-white active:scale-95"
-        >
-          Abbrechen
-        </button>
-        <button
-          type="button"
-          onClick={handleCapture}
-          disabled={!ready}
-          className="rounded-full bg-white px-8 py-3 text-sm font-medium text-black transition active:scale-95 disabled:opacity-50"
-        >
-          Aufnehmen
-        </button>
-      </div>
+  function clientToImage(clientX: number, clientY: number): Point | null {
+    const stage = cropStageRef.current
+    if (!stage || !stillSize.width || !display.width) return null
+    const rect = stage.getBoundingClientRect()
+    const x = ((clientX - rect.left - display.left) / display.width) * stillSize.width
+    const y = ((clientY - rect.top - display.top) / display.height) * stillSize.height
+    return clampPoint({ x, y }, stillSize.width, stillSize.height)
+  }
+
+  function handlePointerDown(corner: CornerKey, event: ReactPointerEvent<HTMLButtonElement>) {
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    dragCornerRef.current = corner
+  }
+
+  function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const corner = dragCornerRef.current
+    if (!corner) return
+    const point = clientToImage(event.clientX, event.clientY)
+    if (!point) return
+    setCorners((current) => (current ? { ...current, [corner]: point } : current))
+  }
+
+  function handlePointerUp() {
+    dragCornerRef.current = null
+  }
+
+  async function goToFilter() {
+    const source = stillCanvasRef.current
+    if (!source || !corners) return
+    setBusyLabel('Dokument wird entzerrt...')
+    setActionError(null)
+    await new Promise((resolve) => window.setTimeout(resolve, 20))
+    try {
+      warpedCanvasRef.current = warpPage(scannerRef.current, source, corners)
+      setFilter('dokument')
+      setStep('filter')
+    } catch {
+      setActionError('Die Seite konnte nicht entzerrt werden.')
+    } finally {
+      setBusyLabel(null)
+    }
+  }
+
+  async function confirmPage() {
+    const warped = warpedCanvasRef.current
+    if (!warped) return
+    setBusyLabel('Seite wird übernommen...')
+    setActionError(null)
+    try {
+      const filtered = applyFilter(warped, filter)
+      const jpegBytes = await canvasToJpegBytes(filtered)
+      const previewBlob = await canvasToJpegBlob(filtered)
+      const page: ScannedPage = {
+        id: `${Date.now()}-${pages.length + 1}`,
+        jpegBytes,
+        previewUrl: URL.createObjectURL(previewBlob),
+        width: filtered.width,
+        height: filtered.height,
+      }
+      setPages((current) => [...current, page])
+      setStep('pages')
+    } catch {
+      setActionError('Die Seite konnte nicht gespeichert werden.')
+    } finally {
+      setBusyLabel(null)
+    }
+  }
+
+  function deletePage(id: string) {
+    setPages((current) => {
+      const next = current.filter((page) => page.id !== id)
+      const removed = current.find((page) => page.id === id)
+      if (removed) URL.revokeObjectURL(removed.previewUrl)
+      if (next.length === 0) startCameraStep()
+      return next
+    })
+  }
+
+  async function exportPdf() {
+    if (pages.length === 0) return
+    setBusyLabel('PDF wird erstellt...')
+    setActionError(null)
+    try {
+      const file = await buildPdfFile(pages, filePrefix)
+      onCapture(file)
+    } catch {
+      setActionError('PDF konnte nicht erstellt werden.')
+    } finally {
+      setBusyLabel(null)
+    }
+  }
+
+  function handleCancel() {
+    stopStream(streamRef.current)
+    streamRef.current = null
+    onCancel()
+  }
+
+  const pageCountLabel = pages.length === 1 ? '1 Seite' : `${pages.length} Seiten`
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-[var(--background)] text-[var(--foreground)]">
+      {step === 'camera' && (
+        <>
+          <div className="relative flex-1 overflow-hidden bg-black">
+            <video ref={videoRef} muted playsInline className="absolute inset-0 h-full w-full object-cover" />
+            <canvas ref={overlayRef} className="absolute inset-0 h-full w-full object-cover" />
+            {!cameraReady && !cameraError && (
+              <p className="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-white/70">
+                Kamera wird gestartet...
+              </p>
+            )}
+            {cameraError && (
+              <p className="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-red-400">
+                {cameraError}
+              </p>
+            )}
+            {pages.length > 0 && (
+              <p className="absolute left-4 top-4 rounded-full bg-black/55 px-3 py-1 text-xs text-white">
+                {pageCountLabel} gescannt
+              </p>
+            )}
+          </div>
+          <div className="flex items-center justify-center gap-3 bg-[var(--card)] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="rounded-full border border-[var(--hairline)] px-5 py-3 text-sm font-medium"
+            >
+              Abbrechen
+            </button>
+            {pages.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setStep('pages')}
+                className="rounded-full border border-[var(--hairline)] px-5 py-3 text-sm font-medium"
+              >
+                Seiten
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleCapture}
+              disabled={!cameraReady}
+              className="rounded-full bg-[var(--cta)] px-8 py-3 text-sm font-medium text-[var(--cta-text)] transition active:scale-95 disabled:opacity-50"
+            >
+              Aufnehmen
+            </button>
+          </div>
+        </>
+      )}
+
+      {step === 'crop' && stillUrl && corners && (
+        <>
+          <div className="px-4 pt-4">
+            <p className="text-sm text-[var(--muted)]">Schritt 2 · Ecken nachjustieren</p>
+            <h2 className="text-lg font-light">Dokumentecken anpassen</h2>
+          </div>
+          <div
+            ref={cropStageRef}
+            className="relative mx-4 mt-3 min-h-0 flex-1 touch-none overflow-hidden rounded-2xl bg-black"
+            style={{ touchAction: 'none' }}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={stillUrl}
+              alt="Aufgenommenes Dokument"
+              className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+            />
+            {display.width > 0 && (
+              <svg className="pointer-events-none absolute inset-0 h-full w-full">
+                <polygon
+                  fill="rgb(242 242 242 / 0.12)"
+                  stroke="#f2f2f2"
+                  strokeWidth="2"
+                  points={CORNER_KEYS.map((key) => {
+                    const point = corners[key]
+                    const x = display.left + (point.x / stillSize.width) * display.width
+                    const y = display.top + (point.y / stillSize.height) * display.height
+                    return `${x},${y}`
+                  }).join(' ')}
+                />
+              </svg>
+            )}
+            {CORNER_KEYS.map((key) => {
+              const point = corners[key]
+              const left = display.left + (point.x / Math.max(stillSize.width, 1)) * display.width
+              const top = display.top + (point.y / Math.max(stillSize.height, 1)) * display.height
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-label="Ecke verschieben"
+                  className="absolute z-10 rounded-full border-2 border-[var(--cta-text)] bg-[var(--cta)] shadow-lg"
+                  style={{
+                    width: HANDLE_SIZE,
+                    height: HANDLE_SIZE,
+                    left,
+                    top,
+                    transform: 'translate(-50%, -50%)',
+                    touchAction: 'none',
+                  }}
+                  onPointerDown={(event) => handlePointerDown(key, event)}
+                />
+              )
+            })}
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <button
+              type="button"
+              onClick={startCameraStep}
+              className="rounded-full border border-[var(--hairline)] px-4 py-3 text-sm font-medium"
+            >
+              Neu aufnehmen
+            </button>
+            <button
+              type="button"
+              onClick={handleRotate}
+              className="rounded-full border border-[var(--hairline)] px-4 py-3 text-sm font-medium"
+            >
+              90° drehen
+            </button>
+            <button
+              type="button"
+              onClick={goToFilter}
+              className="rounded-full bg-[var(--cta)] px-5 py-3 text-sm font-medium text-[var(--cta-text)]"
+            >
+              Weiter
+            </button>
+          </div>
+        </>
+      )}
+
+      {step === 'filter' && (
+        <>
+          <div className="px-4 pt-4">
+            <p className="text-sm text-[var(--muted)]">Schritt 3 · Entzerrung & Dokument-Filter</p>
+            <h2 className="text-lg font-light">Scan prüfen</h2>
+          </div>
+          <div className="mx-4 mt-3 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl bg-[var(--card)]">
+            <canvas ref={previewCanvasRef} className="max-h-full max-w-full object-contain" />
+          </div>
+          <div className="flex justify-center gap-2 px-4 pt-4">
+            {FILTERS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setFilter(item.id)}
+                className={`rounded-full px-3 py-2 text-sm font-medium ${
+                  filter === item.id
+                    ? 'bg-[var(--cta)] text-[var(--cta-text)]'
+                    : 'border border-[var(--hairline)] text-[var(--foreground)]'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <button
+              type="button"
+              onClick={() => setStep('crop')}
+              className="rounded-full border border-[var(--hairline)] px-4 py-3 text-sm font-medium"
+            >
+              Ecken anpassen
+            </button>
+            <button
+              type="button"
+              onClick={confirmPage}
+              className="rounded-full bg-[var(--cta)] px-5 py-3 text-sm font-medium text-[var(--cta-text)]"
+            >
+              Seite übernehmen
+            </button>
+          </div>
+        </>
+      )}
+
+      {step === 'pages' && (
+        <>
+          <div className="px-4 pt-4">
+            <p className="text-sm text-[var(--muted)]">Schritt 4 · Mehrseiten-Scan</p>
+            <h2 className="text-lg font-light">{pageCountLabel}</h2>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {pages.map((page, index) => (
+                <li key={page.id} className="overflow-hidden rounded-2xl border border-[var(--hairline)] bg-[var(--card)]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={page.previewUrl} alt={`Seite ${index + 1}`} className="aspect-[3/4] w-full object-cover" />
+                  <div className="flex items-center justify-between px-3 py-2 text-sm">
+                    <span>Seite {index + 1}</span>
+                    <button
+                      type="button"
+                      onClick={() => deletePage(page.id)}
+                      className="text-xs text-white/60 underline"
+                    >
+                      Löschen
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="flex flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <button
+              type="button"
+              onClick={startCameraStep}
+              className="w-full rounded-full border border-[var(--hairline)] px-4 py-3 text-sm font-medium"
+            >
+              Weitere Seite scannen
+            </button>
+            <button
+              type="button"
+              onClick={exportPdf}
+              disabled={pages.length === 0}
+              className="w-full rounded-full bg-[var(--cta)] px-4 py-3 text-sm font-medium text-[var(--cta-text)] disabled:opacity-50"
+            >
+              Als PDF übernehmen ({pages.length} {pages.length === 1 ? 'Seite' : 'Seiten'})
+            </button>
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="w-full rounded-full px-4 py-2 text-sm text-white/60 underline"
+            >
+              Abbrechen
+            </button>
+          </div>
+        </>
+      )}
+
+      {(busyLabel || actionError) && (
+        <div className="absolute inset-x-4 bottom-24 rounded-2xl border border-[var(--hairline)] bg-[var(--card)] px-4 py-3 text-center text-sm">
+          {busyLabel && <p>{busyLabel}</p>}
+          {actionError && <p className="text-red-400">{actionError}</p>}
+        </div>
+      )}
     </div>
   )
 }
