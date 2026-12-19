@@ -196,6 +196,59 @@ function FramingGuide() {
   )
 }
 
+function ScannerCloseButton({
+  onClick,
+  variant = 'header',
+}: {
+  onClick: () => void
+  variant?: 'camera' | 'header'
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Scanner schließen"
+      className={
+        variant === 'camera'
+          ? 'absolute right-4 top-[max(1rem,env(safe-area-inset-top))] z-20 flex h-10 w-10 min-h-10 min-w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white'
+          : 'flex h-10 w-10 min-h-10 min-w-10 shrink-0 items-center justify-center rounded-full border border-[var(--hairline)] bg-[var(--card)] text-[var(--foreground)]'
+      }
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className="h-5 w-5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        aria-hidden="true"
+      >
+        <path d="M6 6l12 12M18 6 6 18" />
+      </svg>
+    </button>
+  )
+}
+
+function ScannerStepHeader({
+  subtitle,
+  title,
+  onClose,
+}: {
+  subtitle: string
+  title: string
+  onClose: () => void
+}) {
+  return (
+    <div className="flex items-start justify-between gap-3 px-4 pt-[max(1rem,env(safe-area-inset-top))]">
+      <div className="min-w-0">
+        <p className="text-sm text-[var(--muted)]">{subtitle}</p>
+        <h2 className="text-lg font-light">{title}</h2>
+      </div>
+      <ScannerCloseButton onClick={onClose} />
+    </div>
+  )
+}
+
 export default function DocumentScanner({
   onCapture,
   onCancel,
@@ -542,7 +595,7 @@ export default function DocumentScanner({
   return createPortal(
     <div className="fixed inset-0 z-[100] flex h-[100dvh] flex-col overflow-hidden bg-[var(--background)] text-[var(--foreground)]">
       {(busyLabel || actionError) && (
-        <div className="shrink-0 border-b border-[var(--hairline)] bg-[var(--card)] px-4 py-3 text-center text-sm">
+        <div className="shrink-0 border-b border-[var(--hairline)] bg-[var(--card)] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-center text-sm">
           {busyLabel && <p>{busyLabel}</p>}
           {actionError && <p className="text-red-400">{actionError}</p>}
         </div>
@@ -564,10 +617,11 @@ export default function DocumentScanner({
               </p>
             )}
             {pages.length > 0 && (
-              <p className="absolute left-4 top-4 rounded-full bg-black/55 px-3 py-1 text-xs text-white">
+              <p className="absolute left-4 top-[max(1rem,env(safe-area-inset-top))] rounded-full bg-black/55 px-3 py-1 text-xs text-white">
                 {pageCountLabel} gescannt
               </p>
             )}
+            <ScannerCloseButton onClick={handleCancel} variant="camera" />
           </div>
           <div className="shrink-0 bg-[var(--card)] px-4 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             <div className="mb-3 flex justify-center">
@@ -628,10 +682,11 @@ export default function DocumentScanner({
 
       {step === 'crop' && stillUrl && corners && (
         <>
-          <div className="px-4 pt-4">
-            <p className="text-sm text-[var(--muted)]">Schritt 2 · Ecken nachjustieren</p>
-            <h2 className="text-lg font-light">Dokumentecken anpassen</h2>
-          </div>
+          <ScannerStepHeader
+            subtitle="Schritt 2 · Ecken nachjustieren"
+            title="Dokumentecken anpassen"
+            onClose={handleCancel}
+          />
           <div
             ref={cropStageRef}
             className="relative mx-4 mt-3 min-h-0 flex-1 touch-none overflow-hidden rounded-2xl bg-black p-7"
@@ -738,10 +793,11 @@ export default function DocumentScanner({
 
       {step === 'filter' && (
         <>
-          <div className="px-4 pt-4">
-            <p className="text-sm text-[var(--muted)]">Schritt 3 · Entzerrung & Dokument-Filter</p>
-            <h2 className="text-lg font-light">Scan prüfen</h2>
-          </div>
+          <ScannerStepHeader
+            subtitle="Schritt 3 · Entzerrung & Dokument-Filter"
+            title="Scan prüfen"
+            onClose={handleCancel}
+          />
           <div className="mx-4 mt-3 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl bg-[var(--card)]">
             <canvas ref={previewCanvasRef} className="max-h-full max-w-full object-contain" />
           </div>
@@ -782,10 +838,11 @@ export default function DocumentScanner({
 
       {step === 'pages' && (
         <>
-          <div className="px-4 pt-4">
-            <p className="text-sm text-[var(--muted)]">Schritt 4 · Mehrseiten-Scan</p>
-            <h2 className="text-lg font-light">{pageCountLabel}</h2>
-          </div>
+          <ScannerStepHeader
+            subtitle="Schritt 4 · Mehrseiten-Scan"
+            title={pageCountLabel}
+            onClose={handleCancel}
+          />
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {pages.map((page, index) => (
