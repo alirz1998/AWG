@@ -585,7 +585,18 @@ export default function DocumentScanner({
             {display.width > 0 && (
               <svg className="pointer-events-none absolute inset-0 h-full w-full">
                 <polygon
-                  fill="rgb(242 242 242 / 0.12)"
+                  fill="rgb(29 28 21 / 0.16)"
+                  stroke="#1d1c15"
+                  strokeWidth="5"
+                  points={CORNER_KEYS.map((key) => {
+                    const point = corners[key]
+                    const x = display.left + (point.x / stillSize.width) * display.width
+                    const y = display.top + (point.y / stillSize.height) * display.height
+                    return `${x},${y}`
+                  }).join(' ')}
+                />
+                <polygon
+                  fill="none"
                   stroke="#f2f2f2"
                   strokeWidth="2"
                   points={CORNER_KEYS.map((key) => {
@@ -744,7 +755,7 @@ export default function DocumentScanner({
       )}
 
       {(busyLabel || actionError) && (
-        <div className="absolute inset-x-4 bottom-24 rounded-2xl border border-[var(--hairline)] bg-[var(--card)] px-4 py-3 text-center text-sm">
+        <div className="absolute inset-x-4 top-16 z-20 rounded-2xl border border-[var(--hairline)] bg-[var(--card)] px-4 py-3 text-center text-sm">
           {busyLabel && <p>{busyLabel}</p>}
           {actionError && <p className="text-red-400">{actionError}</p>}
         </div>

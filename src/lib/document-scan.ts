@@ -78,7 +78,25 @@ export function isUsableQuad(corners: CornerPoints, width: number, height: numbe
     cross(points[2], points[3], points[0]),
     cross(points[3], points[0], points[1]),
   ]
-  return turns.every((value) => value > 0) || turns.every((value) => value < 0)
+  if (!(turns.every((value) => value > 0) || turns.every((value) => value < 0))) return false
+
+  const minEdge = Math.max(24, Math.min(width, height) * 0.08)
+  for (let i = 0; i < points.length; i++) {
+    const current = points[i]
+    const next = points[(i + 1) % points.length]
+    const prev = points[(i + points.length - 1) % points.length]
+    if (distance(current, next) < minEdge) return false
+
+    const inVec = { x: prev.x - current.x, y: prev.y - current.y }
+    const outVec = { x: next.x - current.x, y: next.y - current.y }
+    const mag = Math.hypot(inVec.x, inVec.y) * Math.hypot(outVec.x, outVec.y)
+    if (mag < 1) return false
+    const cosine = clamp((inVec.x * outVec.x + inVec.y * outVec.y) / mag, -1, 1)
+    const angle = (Math.acos(cosine) * 180) / Math.PI
+    if (angle < 25 || angle > 155) return false
+  }
+
+  return true
 }
 
 export function isCompleteCorners(corners: Partial<CornerPoints> | null | undefined): corners is CornerPoints {
