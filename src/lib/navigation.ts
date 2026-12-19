@@ -7,11 +7,54 @@ export type NavItem = {
   group?: string
 }
 
+export type AppTabId = 'uebersicht' | 'kunden' | 'projekte' | 'content' | 'fragebogen' | 'mehr' | 'buchhaltung'
+
+export type AppTab = {
+  id: AppTabId
+  label: string
+  href: string
+}
+
+export type MoreLink = {
+  label: string
+  href: string
+}
+
 export const STAFF_NAV_ITEMS: NavItem[] = [
   {
     label: 'Übersicht',
     href: '/dashboard',
     description: 'Startseite mit Kunden, Projekten und anstehenden Terminen',
+  },
+  {
+    label: 'Kunden',
+    href: '/admin/kunden',
+    description: 'Liste aller Kunden ansehen oder bearbeiten',
+  },
+  {
+    label: 'Kunde hinzufügen',
+    href: '/admin/kunden/neu',
+    description: 'Eine neue Firma als Kunde anlegen',
+  },
+  {
+    label: 'Person einladen',
+    href: '/admin/einladungen',
+    description: 'Eine neue Person zu einem bestehenden Projekt einladen',
+  },
+  {
+    label: 'Marketinganalyse-Leads',
+    href: '/admin/leads',
+    description: 'Anfragen aus der kostenlosen Marketinganalyse ansehen und nachverfolgen',
+  },
+  {
+    label: 'Projekte',
+    href: '/admin/projekte',
+    description: 'Liste aller Projekte ansehen oder bearbeiten',
+  },
+  {
+    label: 'Projekt hinzufügen',
+    href: '/admin/projekte/neu',
+    description: 'Ein neues Projekt für einen bestehenden Kunden anlegen',
   },
   {
     label: 'Content-Kalender',
@@ -20,64 +63,24 @@ export const STAFF_NAV_ITEMS: NavItem[] = [
       'Geplante Social-Media-Beiträge direkt im Live-Kalender öffnen, ohne in die Kunden-Ansicht zu wechseln',
   },
   {
-    label: 'Kunde hinzufügen',
-    href: '/admin/kunden/neu',
-    description: 'Eine neue Firma als Kunde anlegen',
-    group: 'Kunden & Projekte',
-  },
-  {
-    label: 'Projekt hinzufügen',
-    href: '/admin/projekte/neu',
-    description: 'Ein neues Projekt für einen bestehenden Kunden anlegen',
-    group: 'Kunden & Projekte',
-  },
-  {
-    label: 'Person einladen',
-    href: '/admin/einladungen',
-    description: 'Eine neue Person zu einem bestehenden Projekt einladen',
-    group: 'Kunden & Projekte',
-  },
-  {
-    label: 'Kunden ansehen',
-    href: '/admin/kunden',
-    description: 'Liste aller Kunden ansehen oder bearbeiten',
-    group: 'Kunden & Projekte',
-  },
-  {
-    label: 'Marketinganalyse-Leads',
-    href: '/admin/leads',
-    description: 'Anfragen aus der kostenlosen Marketinganalyse ansehen und nachverfolgen',
-    group: 'Kunden & Projekte',
-  },
-  {
-    label: 'Projekte ansehen',
-    href: '/admin/projekte',
-    description: 'Liste aller Projekte ansehen oder bearbeiten',
-    group: 'Kunden & Projekte',
-  },
-  {
     label: 'Kalender',
     href: '/admin/termine',
     description: 'Alle anstehenden Deadlines, Drehtermine und Meetings über alle Kunden hinweg ansehen',
-    group: 'Kunden & Projekte',
   },
   {
     label: 'Kalender abonnieren',
     href: '/kalender-abo',
     description: 'Deadlines, Termine und Meetings automatisch in deinem eigenen Kalender (z. B. Apple Kalender) anzeigen lassen',
-    group: 'Kunden & Projekte',
   },
   {
-    label: 'Team-Mitglied einladen',
+    label: 'Team',
     href: '/admin/team',
     description: 'Ein neues AWG-Team-Mitglied einladen',
-    group: 'Team',
   },
   {
-    label: 'Rechnung hochladen',
+    label: 'Buchhaltung',
     href: '/admin/buchhaltung',
     description: 'Eine Rechnung scannen und nach Monat abgelegt an die Buchhaltung übergeben',
-    group: 'Buchhaltung',
   },
 ]
 
@@ -92,6 +95,11 @@ export function getClientNavItems(
       label: 'Übersicht',
       href: `/dashboard?project=${projectId}`,
       description: 'Die Projektübersicht mit Status, Terminen und Unterlagen',
+    },
+    {
+      label: 'Projekte',
+      href: `/projekt?project=${projectId}`,
+      description: 'Zugangsdaten, Dokumente, Links und Antworten des Projekts ansehen',
     },
   ]
 
@@ -108,11 +116,6 @@ export function getClientNavItems(
       label: 'Zielgruppenanalyse ausfüllen',
       href: `/fragebogen?project=${projectId}`,
       description: 'Den Fragebogen zur Zielgruppenanalyse ausfüllen oder bearbeiten',
-    },
-    {
-      label: 'Projektübersicht ansehen',
-      href: `/projekt?project=${projectId}`,
-      description: 'Zugangsdaten, Dokumente, Links und Antworten des Projekts ansehen',
     },
     {
       label: 'Projektdetail ansehen',
@@ -154,3 +157,66 @@ export function getClientNavItems(
 
   return items
 }
+
+export function getStaffTabs(showContentKalender: boolean): AppTab[] {
+  const tabs: AppTab[] = [
+    { id: 'uebersicht', label: 'Übersicht', href: '/dashboard' },
+    { id: 'kunden', label: 'Kunden', href: '/admin/kunden' },
+    { id: 'projekte', label: 'Projekte', href: '/admin/projekte' },
+  ]
+  if (showContentKalender) {
+    tabs.push({ id: 'content', label: 'Content', href: '/content-kalender' })
+  }
+  tabs.push({ id: 'mehr', label: 'Mehr', href: '#mehr' })
+  return tabs
+}
+
+export function getCustomerTabs(input: {
+  showContentKalender: boolean
+  projectId?: string
+  companyId?: string
+}): AppTab[] {
+  const projectQuery = input.projectId ? `?project=${input.projectId}` : ''
+  const tabs: AppTab[] = [
+    { id: 'uebersicht', label: 'Übersicht', href: `/dashboard${projectQuery}` },
+    { id: 'projekte', label: 'Projekte', href: `/projekt${projectQuery}` },
+  ]
+  if (input.showContentKalender) {
+    tabs.push({
+      id: 'content',
+      label: 'Content',
+      href: input.companyId ? `/content-kalender?companyId=${input.companyId}` : '/content-kalender',
+    })
+  }
+  tabs.push({ id: 'fragebogen', label: 'Fragebogen', href: `/fragebogen${projectQuery}` })
+  tabs.push({ id: 'mehr', label: 'Mehr', href: '#mehr' })
+  return tabs
+}
+
+export function getBuchhaltungTabs(): AppTab[] {
+  return [
+    { id: 'buchhaltung', label: 'Buchhaltung', href: '/admin/buchhaltung' },
+    { id: 'mehr', label: 'Mehr', href: '#mehr' },
+  ]
+}
+
+export const STAFF_MORE_LINKS: MoreLink[] = [
+  { label: 'Kalender', href: '/admin/termine' },
+  { label: 'Team', href: '/admin/team' },
+  { label: 'Buchhaltung', href: '/admin/buchhaltung' },
+]
+
+export const CUSTOMER_MORE_LINKS: MoreLink[] = [
+  { label: 'Kalender abonnieren', href: '/kalender-abo' },
+  { label: 'Profil', href: '/profil' },
+]
+
+export const STAFF_DESKTOP_LINKS: MoreLink[] = [
+  { label: 'Übersicht', href: '/dashboard' },
+  { label: 'Kunden', href: '/admin/kunden' },
+  { label: 'Projekte', href: '/admin/projekte' },
+  { label: 'Content', href: '/content-kalender' },
+  { label: 'Kalender', href: '/admin/termine' },
+  { label: 'Team', href: '/admin/team' },
+  { label: 'Buchhaltung', href: '/admin/buchhaltung' },
+]

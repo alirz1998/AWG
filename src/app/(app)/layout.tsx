@@ -1,29 +1,27 @@
-import AppNav from '@/components/AppNav'
-import DashboardBodyTheme from '@/components/DashboardBodyTheme'
+import { AppHeader, BottomTabBar } from '@/components/AppNav'
 import Footer from '@/components/Footer'
-import HomeButton from '@/components/HomeButton'
 import InstallGuide from '@/components/InstallGuide'
 import ViewAsSwitcher from '@/components/ViewAsSwitcher'
-import { userCanAccessContentKalender } from '@/lib/content-kalender-access-server'
-import { getStaffShell } from '@/lib/view-as-server'
+import { getPortalShell } from '@/lib/portal-shell'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const [shell, showContentKalender] = await Promise.all([getStaffShell(), userCanAccessContentKalender()])
+  const shell = await getPortalShell()
 
   return (
-    <div id="top" className="flex min-h-screen flex-col">
-      <DashboardBodyTheme />
-      {shell && <ViewAsSwitcher viewAs={shell.viewAs} companies={shell.companies} />}
-      <div className="flex min-h-0 flex-1">
-        <AppNav placement="sidebar" showContentKalender={showContentKalender} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <AppNav placement="mobile" showContentKalender={showContentKalender} />
-          <InstallGuide />
-          <HomeButton />
-          <div className="flex-1">{children}</div>
-          <Footer />
-        </div>
-      </div>
+    <div id="top" className="flex min-h-screen flex-col bg-[var(--background)]">
+      <AppHeader
+        shell={shell}
+        switcher={shell.staff ? <ViewAsSwitcher viewAs={shell.viewAs} companies={shell.companies} /> : null}
+      />
+      {shell.viewAs?.mode === 'demo' ? (
+        <p className="border-b border-[var(--hairline)] bg-[var(--card-alt)] px-4 py-2 text-center text-xs text-[var(--muted)]">
+          Demo-Ansicht · Beispieldaten ({shell.viewAs.companyName})
+        </p>
+      ) : null}
+      <InstallGuide />
+      <main className="flex-1 pb-[calc(5.75rem+env(safe-area-inset-bottom))] lg:pb-0">{children}</main>
+      <Footer />
+      <BottomTabBar shell={shell} />
     </div>
   )
 }

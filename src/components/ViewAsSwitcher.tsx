@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { usePathname } from 'next/navigation'
 import type { ViewAsState } from '@/lib/view-as'
 import { DEMO_COMPANY_NAME } from '@/lib/demo-customer'
 
@@ -42,28 +41,11 @@ export default function ViewAsSwitcher({
   companies: CompanyOption[]
 }) {
   const [open, setOpen] = useState(false)
-  const rootRef = useRef<HTMLElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const listId = useId()
-  const editorial = usePathname() === '/dashboard'
   const customerActive = viewAs !== null
   const demo = viewAs?.mode === 'demo'
   const firstLinked = companies.find((company) => company.linked)
-
-  useEffect(() => {
-    const root = rootRef.current
-    if (!root) return
-
-    const applyHeight = () => {
-      document.documentElement.style.setProperty('--staff-bar', `${root.offsetHeight}px`)
-    }
-    applyHeight()
-    const observer = new ResizeObserver(applyHeight)
-    observer.observe(root)
-    return () => {
-      observer.disconnect()
-      document.documentElement.style.removeProperty('--staff-bar')
-    }
-  }, [open, customerActive, demo])
 
   useEffect(() => {
     if (!open) return
@@ -83,82 +65,58 @@ export default function ViewAsSwitcher({
     }
   }, [open])
 
-  const segment = 'inline-flex min-h-10 items-center px-3 text-sm font-medium transition'
-  const selected = editorial ? 'rounded-full bg-[var(--awg-dark)] text-white' : 'rounded-full bg-white text-[#2a2920]'
-  const idle = editorial
-    ? 'rounded-full text-[var(--awg-dark)]/70 hover:text-[var(--awg-dark)]'
-    : 'rounded-full text-white/80 hover:text-white'
+  const segment = 'inline-flex min-h-9 items-center px-2.5 text-xs font-medium transition sm:min-h-10 sm:px-3 sm:text-sm'
+  const selected = 'rounded-full bg-[var(--cta)] text-[var(--cta-text)]'
+  const idle = 'rounded-full text-[var(--muted)] hover:text-white'
 
   return (
-    <header
-      ref={rootRef}
-      className={`sticky top-0 z-40 pt-[env(safe-area-inset-top)] backdrop-blur-md ${
-        editorial
-          ? 'border-b border-[var(--awg-hairline)] bg-[var(--awg-canvas)]/95'
-          : 'border-b border-white/10 bg-[var(--background)]/95'
-      }`}
-    >
-      <div className="flex items-center justify-end px-3 py-2 sm:px-5">
-        <div
-          className={`inline-flex max-w-full items-center rounded-full p-1 ${
-            editorial ? 'bg-[var(--awg-canvas-muted)]' : 'bg-[var(--field)]'
-          }`}
-          role="group"
-          aria-label="Arbeitsmodus"
-        >
-          <form action="/api/admin/view-as" method="POST" className="shrink-0">
-            <input type="hidden" name="action" value="stop" />
-            <button type="submit" className={`${segment} ${customerActive ? idle : selected}`} aria-pressed={!customerActive}>
-              Admin
-            </button>
-          </form>
+    <div ref={rootRef} className="relative">
+      <div className="inline-flex max-w-full items-center rounded-full border border-[var(--hairline)] bg-[var(--card)] p-1" role="group" aria-label="Arbeitsmodus">
+        <form action="/api/admin/view-as" method="POST" className="shrink-0">
+          <input type="hidden" name="action" value="stop" />
+          <button type="submit" className={`${segment} ${customerActive ? idle : selected}`} aria-pressed={!customerActive}>
+            Admin
+          </button>
+        </form>
 
-          <div
-            className={`flex min-w-0 items-stretch overflow-hidden rounded-full ${
-              customerActive ? (editorial ? 'bg-[var(--awg-dark)] text-white' : 'bg-white text-[#2a2920]') : ''
-            }`}
-          >
-            {customerActive ? (
-              <button
-                type="button"
-                className={`${segment} min-w-0 rounded-none bg-transparent ${editorial ? 'text-white' : 'text-[#2a2920]'}`}
-                aria-expanded={open}
-                aria-controls={listId}
-                onClick={() => setOpen((value) => !value)}
-              >
-                Kunden-Ansicht
-              </button>
-            ) : (
-              <StartForm target="demo" className={`${segment} ${idle} rounded-none bg-transparent`} formClassName="min-w-0">
-                Kunden-Ansicht
-              </StartForm>
-            )}
+        <div className={`flex min-w-0 items-stretch overflow-hidden rounded-full ${customerActive ? 'bg-[var(--cta)] text-[var(--cta-text)]' : ''}`}>
+          {customerActive ? (
             <button
               type="button"
-              className={`inline-flex min-h-10 w-9 shrink-0 items-center justify-center text-base ${
-                customerActive ? (editorial ? 'text-white' : 'text-[#2a2920]') : editorial ? 'text-[var(--awg-dark)]/70' : 'text-white/80'
-              }`}
-              aria-label="Kundenfirma wählen"
+              className={`${segment} min-w-0 rounded-none bg-transparent text-[var(--cta-text)]`}
               aria-expanded={open}
               aria-controls={listId}
               onClick={() => setOpen((value) => !value)}
             >
-              ▾
+              Kunden-Ansicht
             </button>
-          </div>
+          ) : (
+            <StartForm target="demo" className={`${segment} ${idle} rounded-none bg-transparent`} formClassName="min-w-0">
+              Kunden-Ansicht
+            </StartForm>
+          )}
+          <button
+            type="button"
+            className={`inline-flex min-h-9 w-8 shrink-0 items-center justify-center text-sm sm:min-h-10 ${
+              customerActive ? 'text-[var(--cta-text)]' : 'text-[var(--muted)]'
+            }`}
+            aria-label="Kundenfirma wählen"
+            aria-expanded={open}
+            aria-controls={listId}
+            onClick={() => setOpen((value) => !value)}
+          >
+            ▾
+          </button>
         </div>
       </div>
 
-      {demo ? (
-        <div className="flex h-9 items-center justify-between gap-3 overflow-hidden bg-[#e4d2b0] px-3 text-[#3a3224] sm:px-5">
-          <p className="min-w-0 truncate text-xs font-medium" title={`Demo-Ansicht · Beispieldaten (${DEMO_COMPANY_NAME})`}>
-            Demo-Ansicht · Beispieldaten ({DEMO_COMPANY_NAME})
-          </p>
+      {demo && !open ? (
+        <div className="absolute right-0 top-[calc(100%+0.45rem)] z-50">
           {firstLinked ? (
             <StartForm
               target="company"
               companyId={firstLinked.id}
-              className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full bg-[#3a3224] px-3 text-[11px] font-medium text-[#f6efe2]"
+              className="inline-flex h-8 items-center whitespace-nowrap rounded-full border border-[var(--hairline)] bg-[var(--card)] px-3 text-[11px] font-medium text-white"
             >
               Zu echtem Kunden wechseln
             </StartForm>
@@ -166,7 +124,7 @@ export default function ViewAsSwitcher({
             <button
               type="button"
               onClick={() => setOpen(true)}
-              className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full bg-[#3a3224] px-3 text-[11px] font-medium text-[#f6efe2]"
+              className="inline-flex h-8 items-center whitespace-nowrap rounded-full border border-[var(--hairline)] bg-[var(--card)] px-3 text-[11px] font-medium text-white"
             >
               Zu echtem Kunden wechseln
             </button>
@@ -175,48 +133,46 @@ export default function ViewAsSwitcher({
       ) : null}
 
       {open ? (
-        <div className="relative">
-          <ul
-            id={listId}
-            className="absolute right-3 z-50 mt-1 max-h-[50vh] w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl bg-white py-1 text-black shadow-lg sm:right-5"
-          >
-            <li>
-              <StartForm
-                target="demo"
-                formClassName="block"
-                ariaCurrent={viewAs?.mode === 'demo'}
-                className={`min-h-11 w-full px-4 py-3 text-left text-sm font-medium ${
-                  viewAs?.mode === 'demo' ? 'bg-amber-100' : 'hover:bg-black/5'
-                }`}
-              >
-                {DEMO_COMPANY_NAME} (Demo)
-              </StartForm>
-            </li>
-            {companies.length === 0 ? (
-              <li className="border-t border-black/5 px-4 py-3 text-sm text-black/60">Noch keine echten Firmen</li>
-            ) : (
-              companies.map((company) => {
-                const current = viewAs?.mode === 'company' && viewAs.companyId === company.id
-                return (
-                  <li key={company.id} className="border-t border-black/5">
-                    <StartForm
-                      target="company"
-                      companyId={company.id}
-                      formClassName="block"
-                      ariaCurrent={current}
-                      className={`min-h-11 w-full px-4 py-3 text-left text-sm font-medium ${
-                        current ? 'bg-amber-100' : 'hover:bg-black/5'
-                      }`}
-                    >
-                      {company.name} (Nur Lesen)
-                    </StartForm>
-                  </li>
-                )
-              })
-            )}
-          </ul>
-        </div>
+        <ul
+          id={listId}
+          className="absolute right-0 z-50 mt-2 max-h-[50vh] w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-[var(--hairline)] bg-[var(--card)] py-1 text-white shadow-lg"
+        >
+          <li>
+            <StartForm
+              target="demo"
+              formClassName="block"
+              ariaCurrent={viewAs?.mode === 'demo'}
+              className={`min-h-11 w-full px-4 py-3 text-left text-sm font-medium ${
+                viewAs?.mode === 'demo' ? 'bg-white/10' : 'hover:bg-white/5'
+              }`}
+            >
+              {DEMO_COMPANY_NAME} (Demo)
+            </StartForm>
+          </li>
+          {companies.length === 0 ? (
+            <li className="border-t border-[var(--hairline)] px-4 py-3 text-sm text-[var(--muted)]">Noch keine echten Firmen</li>
+          ) : (
+            companies.map((company) => {
+              const current = viewAs?.mode === 'company' && viewAs.companyId === company.id
+              return (
+                <li key={company.id} className="border-t border-[var(--hairline)]">
+                  <StartForm
+                    target="company"
+                    companyId={company.id}
+                    formClassName="block"
+                    ariaCurrent={current}
+                    className={`min-h-11 w-full px-4 py-3 text-left text-sm font-medium ${
+                      current ? 'bg-white/10' : 'hover:bg-white/5'
+                    }`}
+                  >
+                    {company.name} (Nur Lesen)
+                  </StartForm>
+                </li>
+              )
+            })
+          )}
+        </ul>
       ) : null}
-    </header>
+    </div>
   )
 }

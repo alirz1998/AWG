@@ -110,7 +110,7 @@ export default function AssistantChat({
         <button
           type="submit"
           disabled={loading || !input.trim()}
-          className="rounded-full bg-[var(--field)] px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+          className="rounded-full bg-[var(--cta)] px-4 py-2.5 text-sm font-medium text-[var(--cta-text)] disabled:opacity-50"
         >
           Senden
         </button>

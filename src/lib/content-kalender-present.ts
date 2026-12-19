@@ -44,9 +44,9 @@ const APPROVED_REVIEW = {
   kind: 'approved' as const,
   label: 'Freigegeben',
   short: 'Frei',
-  bar: 'border-l-emerald-300/80',
-  dot: 'bg-emerald-300',
-  pill: 'bg-emerald-300/15 text-emerald-50',
+  bar: 'border-l-white/50',
+  dot: 'bg-white/70',
+  pill: 'border border-white/14 bg-white/5 text-[#f2f2f2]',
 }
 
 export function reviewPresentation(
@@ -67,9 +67,9 @@ export function reviewPresentation(
       kind: 'rejected',
       label: 'Abgelehnt',
       short: 'Abgelehnt',
-      bar: 'border-l-rose-300/80',
-      dot: 'bg-rose-300',
-      pill: 'bg-rose-300/15 text-rose-50',
+      bar: 'border-l-white/35',
+      dot: 'bg-white/45',
+      pill: 'border border-white/14 bg-white/5 text-[#f2f2f2]',
     }
   }
   if (approval?.status === 'changes_requested') {
@@ -77,18 +77,18 @@ export function reviewPresentation(
       kind: 'changes',
       label: 'Änderung gewünscht',
       short: 'Änderung',
-      bar: 'border-l-amber-200/80',
-      dot: 'bg-amber-200',
-      pill: 'bg-amber-200/15 text-amber-50',
+      bar: 'border-l-white/40',
+      dot: 'bg-white/55',
+      pill: 'border border-white/14 bg-white/5 text-[#f2f2f2]',
     }
   }
   return {
     kind: 'needs',
     label: 'Zur Freigabe',
     short: 'Freigabe',
-    bar: 'border-l-amber-200/80',
-    dot: 'bg-amber-200',
-    pill: 'bg-amber-200/20 text-amber-50',
+    bar: 'border-l-white/40',
+    dot: 'bg-white/55',
+    pill: 'border border-white/14 bg-white/8 text-[#f2f2f2]',
   }
 }
 

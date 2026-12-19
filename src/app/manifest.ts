@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next'
 
-// Olive from --background in globals.css, so the splash and theme match the app.
-const brand = '#666350'
+// Dark olive from --background in globals.css, so the splash and theme match the app.
+const brand = '#25241b'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {

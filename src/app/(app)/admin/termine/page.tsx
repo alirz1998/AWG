@@ -10,9 +10,9 @@ const TYPE_LABELS: Record<CalendarEventType, string> = {
 }
 
 const TYPE_STYLES: Record<CalendarEventType, string> = {
-  deadline: 'bg-sky-400/20 text-sky-300',
-  termin: 'bg-emerald-400/20 text-emerald-300',
-  meeting: 'bg-violet-400/20 text-violet-300',
+  deadline: 'border border-[var(--hairline)] bg-white/5 text-white',
+  termin: 'border border-[var(--hairline)] bg-white/5 text-white',
+  meeting: 'border border-[var(--hairline)] bg-white/5 text-white',
 }
 
 export default async function AdminTerminePage() {
@@ -28,14 +28,21 @@ export default async function AdminTerminePage() {
   const events = await getUpcomingEvents(supabase)
 
   return (
-    <div className="mx-auto max-w-2xl p-8">
-      <Link href="/dashboard" className="text-sm text-white/60 underline">
-        ← Zurück zum Dashboard
-      </Link>
-      <h1 className="mb-1 mt-4 text-2xl font-light">Kalender</h1>
-      <p className="mb-6 text-sm text-white/60">
-        Alle anstehenden Deadlines, Drehtermine und Meetings über alle Kunden hinweg.
-      </p>
+    <div className="mx-auto max-w-2xl px-4 py-6 sm:px-8 sm:py-8">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-light text-white">Kalender</h1>
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            Alle anstehenden Deadlines, Drehtermine und Meetings über alle Kunden hinweg.
+          </p>
+        </div>
+        <Link
+          href="/kalender-abo"
+          className="inline-flex min-h-11 items-center justify-center rounded-full border border-[var(--hairline)] px-4 text-sm font-medium text-white"
+        >
+          Kalender abonnieren
+        </Link>
+      </div>
 
       {events.length === 0 ? (
         <p className="text-sm text-white/60">Nichts Anstehendes.</p>

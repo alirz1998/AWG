@@ -1,19 +1,27 @@
 @import "tailwindcss";
 
 :root {
-  --background: #666350;
-  --foreground: #ffffff;
-  --card: #7c7965;
-  --field: #2a2920;
-  --surface: #3d3b2e;
-  --awg-dark: #3d3b2e;
-  --awg-olive: #666350;
-  --awg-canvas: #fafaf8;
-  --awg-canvas-muted: #f2f2f2;
-  --awg-card: #ffffff;
-  --awg-muted: #a7a7a7;
-  --awg-muted-strong: #3d3b2e80;
-  --awg-hairline: rgb(61 59 46 / 0.12);
+  --background: #25241b;
+  --background-elevated: #2e2c21;
+  --foreground: #f2f2f2;
+  --card: #1d1c15;
+  --card-alt: #28261d;
+  --field: #28261d;
+  --surface: #2e2c21;
+  --muted: #b5b2a3;
+  --muted-strong: #a7a7a7;
+  --hairline: rgb(255 255 255 / 0.14);
+  --cta: #f2f2f2;
+  --cta-text: #1d1c15;
+  --awg-dark: #1d1c15;
+  --awg-olive: #b5b2a3;
+  --awg-canvas: #25241b;
+  --awg-canvas-muted: #2e2c21;
+  --awg-card: #1d1c15;
+  --awg-muted: #b5b2a3;
+  --awg-muted-strong: #a7a7a7;
+  --awg-hairline: rgb(255 255 255 / 0.14);
+  --app-tabbar: 0px;
 }
 
 @theme inline {
@@ -23,16 +31,97 @@
   --font-mono: var(--font-geist-mono);
 }
 
+html {
+  color-scheme: dark;
+}
+
 body {
   background: var(--background);
-  background-image: radial-gradient(rgba(255, 255, 255, 0.15) 1px, transparent 1px);
-  background-size: 24px 24px;
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
 
-body.theme-editorial {
-  background: var(--awg-canvas);
-  background-image: none;
-  color: var(--awg-dark);
+::selection {
+  background: rgb(242 242 242 / 0.22);
+  color: #ffffff;
+}
+
+input,
+select,
+textarea {
+  color: var(--foreground);
+}
+
+.awg-card {
+  border: 1px solid var(--hairline);
+  background: var(--card);
+  border-radius: 1rem;
+}
+
+.awg-btn-primary {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--cta);
+  padding: 0.625rem 1.15rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--cta-text);
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.awg-btn-primary:active {
+  transform: scale(0.98);
+}
+
+.awg-btn-secondary {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: transparent;
+  padding: 0.625rem 1.15rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.awg-input {
+  width: 100%;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: var(--field);
+  padding: 0.75rem 1.15rem;
+  color: var(--foreground);
+}
+
+.awg-input::placeholder {
+  color: rgb(242 242 242 / 0.4);
+}
+
+.awg-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: rgb(255 255 255 / 0.04);
+  padding: 0.2rem 0.65rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--foreground);
+}
+
+.awg-muted {
+  color: var(--muted);
+}
+
+.rounded-2xl.bg-\[var\(--card\)\],
+.rounded-3xl.bg-\[var\(--card\)\],
+.rounded-2xl.bg-\[var\(--surface\)\] {
+  border: 1px solid var(--hairline);
 }

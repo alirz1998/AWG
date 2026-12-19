@@ -472,7 +472,7 @@ export default function QuestionnaireWizard({
                         active
                           ? 'bg-white text-[var(--field)]'
                           : complete
-                            ? 'bg-emerald-300/20 text-emerald-100'
+                            ? 'bg-white/10 text-white'
                             : 'bg-white/10 text-white/70'
                       }`}
                     >
@@ -522,7 +522,7 @@ export default function QuestionnaireWizard({
               type="button"
               onClick={() => goTo(step + 1)}
               disabled={saving}
-              className="flex-1 rounded-full bg-[var(--field)] px-4 py-3 text-sm font-medium text-white transition active:scale-95 active:brightness-90 disabled:opacity-50"
+              className="flex-1 rounded-full bg-[var(--cta)] px-4 py-3 text-sm font-medium text-[var(--cta-text)] transition active:scale-95 disabled:opacity-50"
             >
               Weiter
             </button>
@@ -531,7 +531,7 @@ export default function QuestionnaireWizard({
               type="button"
               onClick={() => void persist('final')}
               disabled={saving}
-              className="flex-1 rounded-full bg-[var(--field)] px-4 py-3 text-sm font-medium text-white transition active:scale-95 active:brightness-90 disabled:opacity-50"
+              className="flex-1 rounded-full bg-[var(--cta)] px-4 py-3 text-sm font-medium text-[var(--cta-text)] transition active:scale-95 disabled:opacity-50"
             >
               {saving ? 'Wird gespeichert...' : 'Speichern'}
             </button>

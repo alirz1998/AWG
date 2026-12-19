@@ -169,7 +169,7 @@ export default function AdminEinladungenPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-full bg-[var(--field)] px-4 py-3 font-medium text-white transition active:scale-95 active:brightness-90 disabled:opacity-50 disabled:active:scale-100"
+          className="w-full rounded-full bg-[var(--cta)] px-4 py-3 font-medium text-[var(--cta-text)] transition active:scale-95 disabled:opacity-50 disabled:active:scale-100"
         >
           {loading ? 'Wird erstellt...' : 'Einladungslink erstellen'}
         </button>
@@ -197,10 +197,10 @@ export default function AdminEinladungenPage() {
                   <span
                     className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${
                       effectiveStatus === 'offen'
-                        ? 'bg-amber-400/20 text-amber-300'
+                        ? 'border border-[var(--hairline)] bg-white/5 text-white'
                         : effectiveStatus === 'angenommen'
-                          ? 'bg-emerald-400/20 text-emerald-300'
-                          : 'bg-white/10 text-white/50'
+                          ? 'border border-[var(--hairline)] bg-white/10 text-white'
+                          : 'border border-[var(--hairline)] text-[var(--muted)]'
                     }`}
                   >
                     {STATUS_LABELS[effectiveStatus] ?? effectiveStatus}

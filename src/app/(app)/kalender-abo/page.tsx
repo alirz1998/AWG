@@ -80,7 +80,7 @@ export default async function KalenderAboPage() {
 
       <a
         href={webcalUrl}
-        className="mb-6 block w-full rounded-full bg-[var(--field)] px-4 py-3 text-center font-medium text-white transition active:scale-95 active:brightness-90"
+        className="mb-6 block w-full rounded-full bg-[var(--cta)] px-4 py-3 text-center font-medium text-[var(--cta-text)] transition active:scale-95"
       >
         Direkt zum iPhone-Kalender hinzufügen
       </a>

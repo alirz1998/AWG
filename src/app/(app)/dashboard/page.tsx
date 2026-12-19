@@ -1,16 +1,24 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import NavMenu from '@/components/NavMenu'
 import DashboardCard from '@/components/DashboardCard'
-import { STAFF_NAV_ITEMS, getClientNavItems } from '@/lib/navigation'
-import { SERVICE_LABELS } from '@/lib/labels'
+import { SERVICE_LABELS, PROJECT_STATUS_LABELS } from '@/lib/labels'
 import { QUESTIONNAIRE_QUESTIONS, countAnsweredFromRows } from '@/lib/questionnaire'
 import { hasDeadlines, hasCalendar } from '@/lib/project-features'
 import { getUpcomingEvents, countEventsWithinDays } from '@/lib/calendar-overview'
 import { getDemoSnapshot } from '@/lib/demo-customer'
 import { getActiveViewAs } from '@/lib/view-as-server'
 import { userCanAccessContentKalender } from '@/lib/content-kalender-access-server'
+import { btnPrimary } from '@/lib/ui'
+
+function greetingForNow(): string {
+  const hour = Number(
+    new Intl.DateTimeFormat('de-AT', { hour: 'numeric', hour12: false, timeZone: 'Europe/Vienna' }).format(new Date()),
+  )
+  if (hour < 11) return 'Guten Morgen'
+  if (hour < 18) return 'Guten Tag'
+  return 'Guten Abend'
+}
 
 export default async function DashboardPage({
   searchParams,
@@ -33,15 +41,13 @@ export default async function DashboardPage({
         .from('user_project_roles')
         .select('role, project_id, projects(id, service_type, status, companies(id, name, kundennummer))')
 
-  // AWG-Staff hat keine eigenen Kundenprojekte -> eigene Ansicht.
-  // Im Vorschaumodus sieht dieselbe Person stattdessen die Kunden-Oberfläche.
   const isStaff = !viewAs && roles?.some((r) => r.role === 'awg_admin' || r.role === 'awg_team')
-  // Buchhaltung sieht keine Kundendaten, nur die Rechnungen -> direkt dorthin
   const isBuchhaltung = !viewAs && !isStaff && roles?.some((r) => r.role === 'buchhaltung')
 
   const vorname = user.user_metadata?.vorname as string | undefined
   const displayName = viewAs?.mode === 'demo' ? 'Lena' : vorname || user.email
   const showContentKalender = await userCanAccessContentKalender(supabase)
+  const greeting = greetingForNow()
 
   if (isStaff) {
     const [
@@ -49,56 +55,95 @@ export default async function DashboardPage({
       { count: projectsCount },
       { count: activeProjectsCount },
       { data: staffRoleRows },
+      { data: recentProjects },
       upcomingEvents,
     ] = await Promise.all([
       supabase.from('companies').select('*', { count: 'exact', head: true }),
       supabase.from('projects').select('*', { count: 'exact', head: true }),
       supabase.from('projects').select('*', { count: 'exact', head: true }).neq('status', 'abgeschlossen'),
       supabase.from('user_project_roles').select('user_id').in('role', ['awg_admin', 'awg_team']),
+      supabase
+        .from('projects')
+        .select('id, service_type, status, companies(name)')
+        .neq('status', 'abgeschlossen')
+        .order('created_at', { ascending: false })
+        .limit(4),
       getUpcomingEvents(supabase),
     ])
 
     const teamCount = new Set((staffRoleRows ?? []).map((r) => r.user_id)).size
-
     const upcomingCount = countEventsWithinDays(upcomingEvents, 14)
     const nextMeeting = upcomingEvents.find((e) => e.type === 'meeting') ?? null
 
     return (
-      <DashboardShell navItems={STAFF_NAV_ITEMS}>
+      <DashboardShell>
         <DashboardHeader
           kicker="AWG Team"
-          title={`Willkommen, ${displayName}`}
+          title={`${greeting}, ${displayName}`}
           subtitle="Kunden, Projekte und anstehende Termine auf einen Blick."
         />
 
-        <section className="mt-10">
-          <SectionLabel>Kennzahlen</SectionLabel>
-          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <DashboardCard href="/admin/kunden" label="Kunden">
-              {companiesCount ?? 0}
-            </DashboardCard>
-            <DashboardCard href="/admin/projekte" label="Projekte">
-              {projectsCount ?? 0}
-            </DashboardCard>
-            <DashboardCard href="/admin/projekte" label="Laufende Projekte">
-              {activeProjectsCount ?? 0}
-            </DashboardCard>
-            <DashboardCard href="/admin/team" label="Team">
-              {teamCount}
-            </DashboardCard>
-            <DashboardCard href="/admin/termine" label="Kalender" hint="Nächste 14 Tage">
-              {upcomingCount}
-            </DashboardCard>
-            <DashboardCard
-              href={nextMeeting ? `/admin/projekte/${nextMeeting.projectId}` : '/admin/meetings'}
-              label="Nächstes Meeting"
-              hint={nextMeeting ? nextMeeting.company : 'Kein Meeting geplant'}
-            >
-              {nextMeeting
-                ? new Date(nextMeeting.date).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' })
-                : '—'}
-            </DashboardCard>
+        <section className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-3">
+          <DashboardCard href="/admin/kunden" label="Kunden">
+            {companiesCount ?? 0}
+          </DashboardCard>
+          <DashboardCard href="/admin/projekte" label="Aktive Projekte">
+            {activeProjectsCount ?? 0}
+          </DashboardCard>
+          <DashboardCard href="/admin/projekte" label="Projekte">
+            {projectsCount ?? 0}
+          </DashboardCard>
+          <DashboardCard href="/admin/team" label="Team">
+            {teamCount}
+          </DashboardCard>
+          <DashboardCard href="/admin/termine" label="Kalender" hint="Nächste 14 Tage">
+            {upcomingCount}
+          </DashboardCard>
+          <DashboardCard
+            href={nextMeeting ? `/admin/projekte/${nextMeeting.projectId}` : '/admin/meetings'}
+            label="Nächstes Meeting"
+            hint={nextMeeting ? nextMeeting.company : 'Kein Meeting geplant'}
+          >
+            {nextMeeting
+              ? new Date(nextMeeting.date).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' })
+              : '—'}
+          </DashboardCard>
+        </section>
+
+        <Link href="/content-kalender" className={`${btnPrimary} mt-6 w-full`}>
+          Content-Kalender öffnen
+          <span aria-hidden="true" className="ml-2">→</span>
+        </Link>
+
+        <section className="mt-8 rounded-2xl border border-[var(--hairline)] bg-[var(--card)] p-4 sm:p-5">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="text-base font-medium text-white">Aktuelle Projekte</h2>
+            <Link href="/admin/projekte" className="text-sm text-[var(--muted)] hover:text-white">
+              Alle anzeigen
+            </Link>
           </div>
+          {!recentProjects || recentProjects.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">Noch keine laufenden Projekte.</p>
+          ) : (
+            <ul className="divide-y divide-[var(--hairline)]">
+              {recentProjects.map((project) => {
+                const company = Array.isArray(project.companies) ? project.companies[0] : project.companies
+                return (
+                  <li key={project.id}>
+                    <Link href={`/admin/projekte/${project.id}`} className="flex items-center justify-between gap-3 py-3">
+                      <span>
+                        <span className="block text-sm font-medium text-white">{company?.name ?? 'Projekt'}</span>
+                        <span className="block text-xs text-[var(--muted)]">
+                          {SERVICE_LABELS[project.service_type] ?? project.service_type}
+                        </span>
+                      </span>
+                      <span className="awg-chip">{PROJECT_STATUS_LABELS[project.status] ?? project.status}</span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </section>
       </DashboardShell>
     )
@@ -122,8 +167,8 @@ export default async function DashboardPage({
 
   if (projectRoles.length === 0) {
     return (
-      <DashboardShell navItems={[]}>
-        <p className="max-w-xl text-sm leading-relaxed text-[var(--awg-muted-strong)]">
+      <DashboardShell>
+        <p className="max-w-xl text-sm leading-relaxed text-[var(--muted)]">
           {viewAs
             ? `${viewAs.companyName} hat noch kein Projekt. Die Kunden-Ansicht bleibt leer, bis ein Projekt angelegt ist.`
             : 'Dein Konto ist noch keinem Projekt zugewiesen. Bitte wende dich an dein AWG-Kontakt.'}
@@ -195,31 +240,19 @@ export default async function DashboardPage({
   const answeredCount = demoSnapshot ? demoSnapshot.answeredCount : countAnsweredFromRows(answerRows)
   const totalQuestions = QUESTIONNAIRE_QUESTIONS.length
   const questionnaireOpen = answeredCount < totalQuestions
+  const activeCount = projectRoles.filter((row) => {
+    const item = row.projects as unknown as { status: string }
+    return item.status !== 'abgeschlossen'
+  }).length
 
   return (
-    <DashboardShell
-      navItems={getClientNavItems(project.id, project.service_type, project.companies.id, showContentKalender)}
-    >
+    <DashboardShell>
       <DashboardHeader
         kicker={project.companies.name}
-        title={`Willkommen, ${displayName}`}
-        subtitle={SERVICE_LABELS[project.service_type] ?? project.service_type}
-        meta={project.companies.kundennummer ? `Kundennummer ${project.companies.kundennummer}` : undefined}
+        title={`${greeting}, ${displayName}`}
+        subtitle="Willkommen in Ihrem AWG Client-Portal"
+        meta={SERVICE_LABELS[project.service_type] ?? project.service_type}
       />
-
-      <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm">
-        <Link href={`/projekt/${project.id}`} className="text-[var(--awg-olive)] underline decoration-[var(--awg-hairline)] underline-offset-4">
-          Projekt im Detail ansehen
-        </Link>
-        {showContentKalender ? (
-          <Link
-            href={`/content-kalender?companyId=${project.companies.id}`}
-            className="text-[var(--awg-olive)] underline decoration-[var(--awg-hairline)] underline-offset-4"
-          >
-            Content-Kalender öffnen
-          </Link>
-        ) : null}
-      </div>
 
       {projectRoles.length > 1 && (
         <div className="mt-6 flex flex-wrap gap-2">
@@ -232,8 +265,8 @@ export default async function DashboardPage({
                 href={`/dashboard?project=${p.id}`}
                 className={`rounded-full border px-3 py-1.5 text-sm transition active:scale-95 ${
                   isActive
-                    ? 'border-[var(--awg-dark)] bg-[var(--awg-dark)] text-white'
-                    : 'border-[var(--awg-hairline)] bg-white text-[var(--awg-dark)]'
+                    ? 'border-white bg-[var(--cta)] text-[var(--cta-text)]'
+                    : 'border-[var(--hairline)] text-white'
                 }`}
               >
                 {SERVICE_LABELS[p.service_type] ?? p.service_type}
@@ -243,74 +276,101 @@ export default async function DashboardPage({
         </div>
       )}
 
-      <section className="mt-10">
-        <SectionLabel>Projektstand</SectionLabel>
-        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
-          {showsDeadlines && (
-            <DashboardCard
-              href={`/projekt/deadlines?project=${project.id}`}
-              label="Nächste Deadline"
-              hint={nextDeadline ? nextDeadline.title : 'Keine Deadline'}
-            >
-              {nextDeadline ? new Date(nextDeadline.due_date).toLocaleDateString('de-AT') : '—'}
-            </DashboardCard>
-          )}
-
-          {showsCalendar && (
-            <DashboardCard
-              href={`/projekt/kalender?project=${project.id}`}
-              label="Nächster Termin"
-              hint={nextEntry ? nextEntry.title : 'Kein Termin geplant'}
-            >
-              {nextEntry
-                ? new Date(nextEntry.scheduled_at).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' })
-                : '—'}
-            </DashboardCard>
-          )}
-
+      <section className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <DashboardCard href={`/projekt?project=${project.id}`} label="Aktive Projekte" hint="Laufende Kampagnen">
+          {activeCount}
+        </DashboardCard>
+        <DashboardCard
+          href={`/fragebogen?project=${project.id}`}
+          label="Zielgruppenanalyse"
+          hint={questionnaireOpen ? 'Noch offen' : 'Vollständig'}
+        >
+          {answeredCount}
+          <span className="text-[var(--muted)]">/{totalQuestions}</span>
+        </DashboardCard>
+        {showsDeadlines ? (
           <DashboardCard
-            href={`/fragebogen?project=${project.id}`}
-            label="Zielgruppenanalyse"
-            hint={questionnaireOpen ? 'Noch offen' : 'Vollständig'}
+            href={`/projekt/deadlines?project=${project.id}`}
+            label="Nächste Deadline"
+            hint={nextDeadline ? nextDeadline.title : 'Keine Deadline'}
           >
-            {answeredCount}
-            <span className="text-[var(--awg-muted)]">/{totalQuestions}</span>
+            {nextDeadline ? new Date(nextDeadline.due_date).toLocaleDateString('de-AT') : '—'}
           </DashboardCard>
+        ) : showsCalendar ? (
+          <DashboardCard
+            href={`/projekt/kalender?project=${project.id}`}
+            label="Nächster Termin"
+            hint={nextEntry ? nextEntry.title : 'Kein Termin geplant'}
+          >
+            {nextEntry
+              ? new Date(nextEntry.scheduled_at).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' })
+              : '—'}
+          </DashboardCard>
+        ) : (
+          <DashboardCard href={`/projekt/${project.id}`} label="Projektstatus" hint={PROJECT_STATUS_LABELS[project.status] ?? project.status}>
+            {PROJECT_STATUS_LABELS[project.status] ?? project.status}
+          </DashboardCard>
+        )}
+        <DashboardCard href={`/projekt/dokumente?project=${project.id}`} label="Dokumente">
+          {docsCount ?? 0}
+        </DashboardCard>
+        <DashboardCard href={`/projekt/links?project=${project.id}`} label="Links">
+          {linksCount ?? 0}
+        </DashboardCard>
+        <DashboardCard href={`/projekt/zugangsdaten?project=${project.id}`} label="Zugangsdaten">
+          {credentialsCount ?? 0}
+        </DashboardCard>
+      </section>
 
-          <DashboardCard href={`/projekt/dokumente?project=${project.id}`} label="Dokumente">
-            {docsCount ?? 0}
-          </DashboardCard>
+      {showContentKalender ? (
+        <Link href={`/content-kalender?companyId=${project.companies.id}`} className={`${btnPrimary} mt-6 w-full`}>
+          Content-Kalender öffnen
+          <span aria-hidden="true" className="ml-2">→</span>
+        </Link>
+      ) : (
+        <Link href={`/projekt/${project.id}`} className={`${btnPrimary} mt-6 w-full`}>
+          Projekt öffnen
+          <span aria-hidden="true" className="ml-2">→</span>
+        </Link>
+      )}
 
-          <DashboardCard href={`/projekt/links?project=${project.id}`} label="Links">
-            {linksCount ?? 0}
-          </DashboardCard>
-
-          <DashboardCard href={`/projekt/zugangsdaten?project=${project.id}`} label="Zugangsdaten">
-            {credentialsCount ?? 0}
-          </DashboardCard>
+      <section className="mt-8 rounded-2xl border border-[var(--hairline)] bg-[var(--card)] p-4 sm:p-5">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="text-base font-medium text-white">Aktuelle Projekte</h2>
+          <Link href={`/projekt?project=${project.id}`} className="text-sm text-[var(--muted)] hover:text-white">
+            Alle anzeigen
+          </Link>
         </div>
+        <ul className="divide-y divide-[var(--hairline)]">
+          {projectRoles.map((row) => {
+            const item = row.projects as unknown as {
+              id: string
+              service_type: string
+              status: string
+              companies: { name: string }
+            }
+            return (
+              <li key={item.id}>
+                <Link href={`/projekt/${item.id}`} className="flex items-center justify-between gap-3 py-3">
+                  <span>
+                    <span className="block text-sm font-medium text-white">
+                      {SERVICE_LABELS[item.service_type] ?? item.service_type}
+                    </span>
+                    <span className="block text-xs text-[var(--muted)]">{item.companies.name}</span>
+                  </span>
+                  <span className="awg-chip">{PROJECT_STATUS_LABELS[item.status] ?? item.status}</span>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
       </section>
     </DashboardShell>
   )
 }
 
-function DashboardShell({
-  navItems,
-  children,
-}: {
-  navItems: Parameters<typeof NavMenu>[0]['items']
-  children: React.ReactNode
-}) {
-  return (
-    <div className="mx-auto flex min-h-[80vh] w-full max-w-5xl flex-col px-4 pb-16 pt-6 sm:px-8 sm:pt-10">
-      <div className="mb-8 flex items-center justify-between gap-4">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/AWG_logo_braun.png" alt="AWG" className="h-8 w-auto sm:h-9" />
-        {navItems.length > 0 ? <NavMenu items={navItems} /> : null}
-      </div>
-      {children}
-    </div>
-  )
+function DashboardShell({ children }: { children: React.ReactNode }) {
+  return <div className="mx-auto flex w-full max-w-5xl flex-col px-4 pb-10 pt-6 sm:px-8 sm:pt-10">{children}</div>
 }
 
 function DashboardHeader({
@@ -326,20 +386,13 @@ function DashboardHeader({
 }) {
   return (
     <header className="max-w-2xl">
-      <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--awg-muted)]">{kicker}</p>
-      <h1 className="mt-3 text-3xl font-light tracking-tight text-[var(--awg-dark)] sm:text-4xl">{title}</h1>
-      <p className="mt-3 text-sm leading-relaxed text-[var(--awg-muted-strong)] sm:text-base">{subtitle}</p>
-      {meta ? <p className="mt-1 text-sm text-[var(--awg-muted)]">{meta}</p> : null}
-      <Link
-        href="/profil"
-        className="mt-4 inline-block text-sm text-[var(--awg-olive)] underline decoration-[var(--awg-hairline)] underline-offset-4"
-      >
+      <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--muted)]">{kicker}</p>
+      <h1 className="mt-3 text-3xl font-light tracking-tight text-white sm:text-4xl">{title}</h1>
+      <p className="mt-3 text-sm leading-relaxed text-[var(--muted)] sm:text-base">{subtitle}</p>
+      {meta ? <p className="mt-1 text-sm text-[var(--muted-strong)]">{meta}</p> : null}
+      <Link href="/profil" className="mt-4 inline-block text-sm text-[var(--muted)] underline underline-offset-4 hover:text-white">
         Profil bearbeiten
       </Link>
     </header>
   )
-}
-
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <h2 className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--awg-muted)]">{children}</h2>
 }
