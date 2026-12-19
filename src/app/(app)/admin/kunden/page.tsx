@@ -4,6 +4,7 @@ import Link from 'next/link'
 import ViewAsStartForm from '@/components/ViewAsStartForm'
 import { isMissingMetricoolColumn } from '@/lib/content-kalender'
 import { userIsAwgStaff } from '@/lib/view-as-server'
+import { btnPrimary, btnSecondary } from '@/lib/ui'
 
 export default async function AdminKundenPage() {
   const supabase = await createClient()
@@ -29,43 +30,45 @@ export default async function AdminKundenPage() {
         .order('created_at', { ascending: false })
 
   return (
-    <div className="mx-auto max-w-2xl p-8">
-      <Link href="/dashboard" className="text-sm text-white/60 underline">
-        ← Zurück zum Dashboard
-      </Link>
-      <div className="mb-6 mt-4 flex items-center justify-between">
-        <h1 className="text-2xl font-light">Kunden</h1>
-        <Link
-          href="/admin/kunden/neu"
-          className="rounded-full bg-[var(--field)] px-4 py-2 text-sm font-medium text-white transition active:scale-95 active:brightness-90"
-        >
-          + Kunde hinzufügen
-        </Link>
+    <div className="mx-auto max-w-2xl px-4 py-6 sm:px-8 sm:py-8">
+      <div className="mb-6 flex flex-col gap-4">
+        <h1 className="text-2xl font-light text-white">Kunden</h1>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/kunden/neu" className={btnPrimary}>
+            + Kunde
+          </Link>
+          <Link href="/admin/einladungen" className={btnSecondary}>
+            Person einladen
+          </Link>
+          <Link href="/admin/leads" className={btnSecondary}>
+            Marketinganalyse-Leads
+          </Link>
+        </div>
       </div>
 
       {!companies || companies.length === 0 ? (
         <div className="space-y-4">
-          <p className="text-sm text-white/60">Noch keine Kunden angelegt.</p>
+          <p className="text-sm text-[var(--muted)]">Noch keine Kunden angelegt.</p>
           {isStaff && (
             <ViewAsStartForm
               target="demo"
               label="Demo-Kunden ansehen"
-              className="min-h-11 w-full rounded-full bg-[var(--field)] px-4 py-2.5 text-sm font-medium text-white transition active:scale-95 active:brightness-90 sm:w-auto"
+              className={`${btnPrimary} w-full sm:w-auto`}
             />
           )}
         </div>
       ) : (
         <ul className="space-y-2">
           {companies.map((c) => (
-            <li key={c.id} className="rounded-2xl bg-[var(--card)] p-4 text-sm">
+            <li key={c.id} className="rounded-2xl border border-[var(--hairline)] bg-[var(--card)] p-4 text-sm">
               <Link href={`/admin/kunden/${c.id}`} className="block transition hover:brightness-110">
-                <p className="font-medium">{c.name}</p>
-                {c.branche && <p className="text-white/60">{c.branche}</p>}
-                <p className="text-white/50">
+                <p className="font-medium text-white">{c.name}</p>
+                {c.branche && <p className="text-[var(--muted)]">{c.branche}</p>}
+                <p className="text-[var(--muted-strong)]">
                   {c.kundennummer ? `Kundennummer: ${c.kundennummer}` : 'Keine Kundennummer vergeben'}
                 </p>
                 {metricoolReady ? (
-                  <p className="text-white/50">
+                  <p className="text-[var(--muted-strong)]">
                     {'metricool_blog_id' in c && c.metricool_blog_id
                       ? 'Metricool verknüpft'
                       : 'Metricool nicht verknüpft'}

@@ -212,7 +212,7 @@ export default function AdminKalenderDetailPage() {
         <button
           type="submit"
           disabled={saving}
-          className="w-full rounded-full bg-[var(--field)] px-4 py-3 font-medium text-white transition active:scale-95 active:brightness-90 disabled:opacity-50 disabled:active:scale-100"
+          className="w-full rounded-full bg-[var(--cta)] px-4 py-3 font-medium text-[var(--cta-text)] transition active:scale-95 disabled:opacity-50 disabled:active:scale-100"
         >
           {saving ? 'Wird gespeichert...' : 'Speichern'}
         </button>

@@ -31,12 +31,12 @@ export default async function AdminLeadsPage() {
 
   return (
     <div className="mx-auto max-w-2xl p-8">
-      <Link href="/dashboard" className="text-sm text-white/60 underline">
-        ← Zurück zum Dashboard
+      <Link href="/admin/kunden" className="text-sm text-[var(--muted)] underline">
+        ← Zurück zu Kunden
       </Link>
       <div className="mb-2 mt-4 flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-2xl font-light">Marketinganalyse-Leads</h1>
-        <Link href="/analyse" className="text-sm text-white/60 underline">
+        <Link href="/analyse" className="text-sm text-[var(--muted)] underline">
           Öffentliche Seite
         </Link>
       </div>

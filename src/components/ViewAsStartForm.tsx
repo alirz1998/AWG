@@ -2,7 +2,7 @@ export default function ViewAsStartForm({
   target,
   companyId,
   label = 'Als Kunde ansehen',
-  className = 'min-h-11 w-full rounded-full bg-[var(--field)] px-4 py-2.5 text-sm font-medium text-white transition active:scale-95 active:brightness-90 sm:w-auto',
+  className = 'min-h-11 w-full rounded-full border border-[var(--hairline)] px-4 py-2.5 text-sm font-medium text-white transition active:scale-95 sm:w-auto',
 }: {
   target: 'demo' | 'company'
   companyId?: string

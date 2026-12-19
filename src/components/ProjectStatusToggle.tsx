@@ -55,7 +55,7 @@ export default function ProjectStatusToggle({
             onClick={() => handleChange(o.value)}
             disabled={saving}
             className={`rounded-full px-3 py-1.5 text-sm font-medium transition disabled:opacity-50 ${
-              current === o.value ? 'bg-white text-black' : 'text-white/70'
+              current === o.value ? 'bg-[var(--cta)] text-[var(--cta-text)]' : 'text-white/70'
             }`}
           >
             {o.label}

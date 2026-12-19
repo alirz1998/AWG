@@ -5,7 +5,13 @@ import {
   hasActiveSocialMediaProject,
   hasLinkedMetricoolBrand,
 } from '@/lib/content-kalender-access'
-import { STAFF_NAV_ITEMS, getClientNavItems } from '@/lib/navigation'
+import {
+  STAFF_MORE_LINKS,
+  STAFF_NAV_ITEMS,
+  getClientNavItems,
+  getCustomerTabs,
+  getStaffTabs,
+} from '@/lib/navigation'
 
 describe('content kalender access', () => {
   it('lets staff admins and the demo preview through', () => {
@@ -90,5 +96,28 @@ describe('navigation cleanup', () => {
     const shown = getClientNavItems('proj-1', 'social_media', 'comp-1', true)
     assert.equal(hidden.some((item) => item.href.startsWith('/content-kalender')), false)
     assert.equal(shown.some((item) => item.href.startsWith('/content-kalender')), true)
+  })
+
+  it('keeps admin tabs short and without nested groups', () => {
+    const tabs = getStaffTabs(true)
+    assert.deepEqual(
+      tabs.map((tab) => tab.label),
+      ['Übersicht', 'Kunden', 'Projekte', 'Content', 'Mehr'],
+    )
+    assert.equal(
+      STAFF_NAV_ITEMS.some((item) => item.group),
+      false,
+    )
+    assert.deepEqual(
+      STAFF_MORE_LINKS.map((item) => item.label),
+      ['Kalender', 'Team', 'Buchhaltung'],
+    )
+  })
+
+  it('hides the customer Content tab when the calendar is unavailable', () => {
+    const hidden = getCustomerTabs({ showContentKalender: false, projectId: 'proj-1', companyId: 'comp-1' })
+    const shown = getCustomerTabs({ showContentKalender: true, projectId: 'proj-1', companyId: 'comp-1' })
+    assert.equal(hidden.some((tab) => tab.id === 'content'), false)
+    assert.equal(shown.some((tab) => tab.id === 'content'), true)
   })
 })

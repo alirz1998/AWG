@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from 'next'
 import Script from 'next/script'
 import './globals.css'
 
-// Olive from --background in globals.css.
-const brand = '#666350'
+// Dark olive from --background in globals.css.
+const brand = '#25241b'
 
 export const metadata: Metadata = {
   title: 'AWG Onboarding',

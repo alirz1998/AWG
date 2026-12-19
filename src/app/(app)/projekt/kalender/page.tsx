@@ -28,10 +28,10 @@ export default async function ProjektKalenderPage({
           <h1 className="text-2xl font-light">Termine</h1>
         </div>
         <Link
-          href={`/dashboard?project=${project.id}`}
-          className="shrink-0 rounded-full border border-white/30 px-3 py-1.5 text-sm font-medium"
+          href="/kalender-abo"
+          className="shrink-0 rounded-full border border-[var(--hairline)] px-3 py-1.5 text-sm font-medium"
         >
-          Zurück
+          Kalender abonnieren
         </Link>
       </div>
       <CalendarEntriesList entries={entries} />

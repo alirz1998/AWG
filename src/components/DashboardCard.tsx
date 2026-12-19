@@ -41,14 +41,14 @@ export default function DashboardCard({
   return (
     <Link
       href={href}
-      className="flex min-h-[7.5rem] flex-col justify-between rounded-2xl border border-[var(--awg-hairline)] bg-white px-4 py-4 transition hover:border-[var(--awg-dark)]/20 hover:bg-[#fcfcfb] active:scale-[0.99] sm:min-h-[8.25rem] sm:px-5 sm:py-5"
+      className="flex min-h-[7.5rem] flex-col justify-between rounded-2xl border border-[var(--hairline)] bg-[var(--card)] px-4 py-4 transition hover:border-white/25 active:scale-[0.99] sm:min-h-[8.25rem] sm:px-5 sm:py-5"
     >
-      <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-[var(--awg-muted)]">{label}</span>
+      <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-[var(--muted)]">{label}</span>
       <span className="mt-4 flex min-w-0 flex-col gap-1">
-        <span className="truncate text-[1.65rem] font-light leading-none tracking-tight text-[var(--awg-dark)] sm:text-3xl">
+        <span className="truncate text-[1.65rem] font-light leading-none tracking-tight text-white sm:text-3xl">
           {children}
         </span>
-        {hint ? <span className="truncate text-sm text-[var(--awg-muted-strong)]">{hint}</span> : null}
+        {hint ? <span className="truncate text-sm text-[var(--muted)]">{hint}</span> : null}
       </span>
     </Link>
   )

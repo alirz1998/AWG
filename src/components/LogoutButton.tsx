@@ -2,7 +2,7 @@
 
 import { createClient } from '@/lib/supabase/client'
 
-export default function LogoutButton({ tone = 'default' }: { tone?: 'default' | 'editorial' }) {
+export default function LogoutButton({ className }: { className?: string }) {
   async function handleLogout() {
     const supabase = createClient()
     await supabase.auth.signOut()
@@ -12,11 +12,7 @@ export default function LogoutButton({ tone = 'default' }: { tone?: 'default' | 
   return (
     <button
       onClick={handleLogout}
-      className={
-        tone === 'editorial'
-          ? 'text-sm text-[var(--awg-muted-strong)] underline hover:text-[var(--awg-dark)]'
-          : 'text-sm text-white/60 underline hover:text-white/90'
-      }
+      className={className ?? 'text-sm text-[var(--muted)] underline underline-offset-4 hover:text-white'}
     >
       Ausloggen
     </button>
