@@ -1,29 +1,29 @@
+import AppHeader from '@/components/AppHeader'
 import AppNav from '@/components/AppNav'
-import DashboardBodyTheme from '@/components/DashboardBodyTheme'
+import BottomNav from '@/components/BottomNav'
 import Footer from '@/components/Footer'
 import HomeButton from '@/components/HomeButton'
 import InstallGuide from '@/components/InstallGuide'
 import ViewAsSwitcher from '@/components/ViewAsSwitcher'
-import { userCanAccessContentKalender } from '@/lib/content-kalender-access-server'
-import { getStaffShell } from '@/lib/view-as-server'
+import { getAppShell } from '@/lib/portal-nav-server'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const [shell, showContentKalender] = await Promise.all([getStaffShell(), userCanAccessContentKalender()])
+  const { shell, nav } = await getAppShell()
 
   return (
-    <div id="top" className="flex min-h-screen flex-col">
-      <DashboardBodyTheme />
+    <div id="top" className="app-shell flex min-h-screen flex-col">
       {shell && <ViewAsSwitcher viewAs={shell.viewAs} companies={shell.companies} />}
-      <div className="flex min-h-0 flex-1">
-        <AppNav placement="sidebar" showContentKalender={showContentKalender} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <AppNav placement="mobile" showContentKalender={showContentKalender} />
-          <InstallGuide />
-          <HomeButton />
-          <div className="flex-1">{children}</div>
-          <Footer />
-        </div>
+      {nav ? (
+        <AppHeader kundennummer={nav.kundennummer} menuItems={nav.menuItems} withSafeArea={!shell} />
+      ) : null}
+      {nav ? <AppNav links={nav.desktopLinks} /> : null}
+      <InstallGuide />
+      <HomeButton />
+      <div className="flex flex-1 flex-col pb-[var(--bottom-nav)]">
+        <main className="flex-1">{children}</main>
+        <Footer />
       </div>
+      {nav ? <BottomNav tabs={nav.mobileTabs} menuItems={nav.menuItems} /> : null}
     </div>
   )
 }

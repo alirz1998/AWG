@@ -184,7 +184,7 @@ function textLabel(value: string | null, note: WebsiteCheck['titleNote']): strin
 }
 
 function markClass(mark: CheckMark): string {
-  if (mark === 'gruen') return 'text-emerald-200'
-  if (mark === 'gelb') return 'text-amber-200'
-  return 'text-red-300'
+  if (mark === 'gruen') return 'text-[var(--foreground)]'
+  if (mark === 'gelb') return 'text-[var(--awg-muted-strong)]'
+  return 'text-red-200'
 }

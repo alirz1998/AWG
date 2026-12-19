@@ -11,10 +11,11 @@ export default function AnalyseLayout({ children }: { children: React.ReactNode 
   return (
     <div id="top" className="flex min-h-screen flex-col">
       <header className="mx-auto flex w-full max-w-2xl items-center justify-between px-6 pt-8">
-        <a href="https://awgit.at" className="text-sm font-medium tracking-[0.14em]">
-          AWG
+        <a href="https://awgit.at" className="inline-flex items-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/AWG_logo_weis.png" alt="AWG" className="h-8 w-auto" />
         </a>
-        <span className="text-xs text-white/60">Kostenlose Marketinganalyse</span>
+        <span className="text-xs text-[var(--awg-muted-strong)]">Kostenlose Marketinganalyse</span>
       </header>
       <div className="flex-1">{children}</div>
       <Footer />

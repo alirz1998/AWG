@@ -428,7 +428,7 @@ function CalendarBody({
       ) : null}
 
       {payload.error ? (
-        <p className="mb-4 rounded-2xl bg-amber-300/15 px-4 py-3 text-sm text-amber-50" role="alert">
+        <p className="mb-4 rounded-2xl border border-[var(--awg-hairline)] bg-[var(--card-raised)] px-4 py-3 text-sm text-[var(--foreground)]" role="alert">
           {payload.error}
         </p>
       ) : null}
@@ -529,7 +529,6 @@ function Toolbar({
       <div className="flex flex-wrap items-center gap-2" aria-label="Freigabe">
         <FilterChip
           pressed={approval === 'needs'}
-          tone="amber"
           onClick={() => onApproval(approval === 'needs' ? 'alle' : 'needs')}
         >
           Zur Freigabe
@@ -597,16 +596,14 @@ function StepLink({ href, label, children }: { href: string; label: string; chil
 function FilterChip({
   pressed,
   onClick,
-  tone = 'neutral',
   children,
 }: {
   pressed: boolean
   onClick: () => void
-  tone?: 'neutral' | 'amber'
   children: string
 }) {
-  const idle = tone === 'amber' ? 'bg-amber-200/15 text-amber-50' : 'bg-[var(--field)] text-white/70'
-  const active = tone === 'amber' ? 'bg-amber-200/30 font-medium text-amber-50' : 'bg-white/15 font-medium text-white'
+  const idle = 'border border-[var(--awg-hairline)] bg-[var(--field)] text-[var(--awg-muted-strong)]'
+  const active = 'border border-white/30 bg-white/10 font-medium text-[var(--foreground)]'
   return (
     <button
       type="button"
@@ -951,7 +948,7 @@ function QuietMarks({ auto, ai }: { auto: string | null; ai: boolean }) {
   return (
     <span className="inline-flex items-center gap-1 text-[9px] font-medium tracking-wide text-white/45">
       {auto ? <span>{auto}</span> : null}
-      {ai ? <span className="rounded bg-violet-400/40 px-1 text-white">KI</span> : null}
+      {ai ? <span className="rounded border border-[var(--awg-hairline)] bg-white/10 px-1 text-[var(--foreground)]">KI</span> : null}
     </span>
   )
 }
@@ -972,7 +969,7 @@ function Thumb({
   const ratioClass = ratio === 'portrait' ? 'aspect-[4/5]' : 'aspect-square'
 
   return (
-    <span className={`relative flex items-center justify-center overflow-hidden bg-[#3a3830] ${ratioClass} ${className ?? ''}`}>
+    <span className={`relative flex items-center justify-center overflow-hidden bg-[var(--field)] ${ratioClass} ${className ?? ''}`}>
       {image && !failed ? (
         // Beliebige https-Hosts von Metricool; next/image bräuchte eine feste Hostliste.
         // eslint-disable-next-line @next/next/no-img-element
@@ -1097,7 +1094,7 @@ function DetailDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="absolute inset-x-0 bottom-0 flex h-[min(92dvh,calc(100%-env(safe-area-inset-top,0px)))] max-h-[calc(100%-env(safe-area-inset-top,0px))] min-h-0 flex-col overflow-hidden rounded-t-3xl bg-[#6f6c5a] pb-[env(safe-area-inset-bottom,0px)] shadow-2xl md:inset-y-0 md:left-auto md:right-0 md:h-full md:max-h-none md:w-[28rem] md:rounded-none md:border-l md:border-white/10 md:pb-0"
+        className="absolute inset-x-0 bottom-[var(--bottom-nav)] flex h-[min(92dvh,calc(100%-env(safe-area-inset-top,0px)-var(--bottom-nav)))] max-h-[calc(100%-env(safe-area-inset-top,0px)-var(--bottom-nav))] min-h-0 flex-col overflow-hidden rounded-t-3xl border border-[var(--awg-hairline)] bg-[var(--card)] pb-[env(safe-area-inset-bottom,0px)] shadow-2xl md:inset-y-0 md:bottom-0 md:left-auto md:right-0 md:h-full md:max-h-none md:w-[28rem] md:rounded-none md:border-l md:border-[var(--awg-hairline)] md:pb-0"
       >
         <div className="flex shrink-0 items-start justify-between gap-3 px-4 pb-2 pt-4 sm:px-5">
           <div className="min-w-0">
@@ -1189,7 +1186,7 @@ function PostDetail({ post, onBack }: { post: MetricoolPost; onBack: (() => void
 function MetaPill({ children, tone = 'neutral' }: { children: string; tone?: 'neutral' | 'on' | 'off' | 'unknown' }) {
   const toneClass =
     tone === 'on'
-      ? 'bg-violet-400/45 text-white ring-1 ring-violet-200/70'
+      ? 'border border-white/25 bg-white/10 text-[var(--foreground)]'
       : tone === 'off' || tone === 'unknown'
         ? 'bg-white/5 text-white/55'
         : 'bg-white/10 text-white/85'
@@ -1276,7 +1273,7 @@ function ApprovalPanel({ post }: { post: MetricoolPost }) {
             type="button"
             disabled={saving !== null}
             onClick={() => commit('approve')}
-            className="inline-flex min-h-11 items-center rounded-full bg-emerald-500 px-4 text-sm font-medium text-white transition active:scale-95 disabled:opacity-60"
+            className="awg-cta px-4 text-sm disabled:opacity-60"
           >
             {saving === 'approve' ? 'Speichert…' : 'Freigeben'}
           </button>
@@ -1287,14 +1284,14 @@ function ApprovalPanel({ post }: { post: MetricoolPost }) {
               setRejecting(true)
               noteRef.current?.focus()
             }}
-            className="inline-flex min-h-11 items-center rounded-full bg-rose-500 px-4 text-sm font-medium text-white transition active:scale-95 disabled:opacity-60"
+            className="awg-secondary px-4 text-sm disabled:opacity-60"
           >
             Ablehnen
           </button>
         </div>
       ) : null}
       {needsApproval && rejecting ? (
-        <p className="mt-2 text-xs leading-relaxed text-amber-50/90">
+        <p className="mt-2 text-xs leading-relaxed text-[var(--awg-muted-strong)]">
           Optionaler Hinweis. Mit Text wird eine Änderung angefragt, ohne Text wird der Beitrag abgelehnt.
         </p>
       ) : null}
@@ -1317,7 +1314,7 @@ function ApprovalPanel({ post }: { post: MetricoolPost }) {
             type="button"
             disabled={saving !== null}
             onClick={() => commit('reject')}
-            className="inline-flex min-h-11 items-center rounded-full bg-rose-500 px-4 text-sm font-medium text-white transition active:scale-95 disabled:opacity-60"
+            className="awg-secondary px-4 text-sm disabled:opacity-60"
           >
             {saving === 'reject' ? 'Speichert…' : 'Ablehnung senden'}
           </button>
@@ -1343,7 +1340,7 @@ function ApprovalPanel({ post }: { post: MetricoolPost }) {
       </div>
       {demo ? <p className="mt-3 text-[11px] text-white/50">Demo-Modus: wird nicht gespeichert.</p> : null}
       {error ? (
-        <p className="mt-2 text-sm text-rose-100" role="alert">
+        <p className="mt-2 text-sm text-red-200" role="alert">
           {error}
         </p>
       ) : null}
@@ -1449,7 +1446,7 @@ function GallerySlide({ url }: { url: string }) {
   const [failed, setFailed] = useState(false)
   const frame = 'flex h-[45dvh] w-full items-center justify-center md:h-[min(70vh,36rem)]'
   if (failed) {
-    return <div className={`${frame} bg-[#3a3830] text-white/35`} />
+    return <div className={`${frame} bg-[var(--field)] text-white/35`} />
   }
   if (isVideoUrl(url)) {
     return (
@@ -1465,7 +1462,7 @@ function GallerySlide({ url }: { url: string }) {
     )
   }
   return (
-    <div className={`${frame} bg-[#3a3830]`}>
+    <div className={`${frame} bg-[var(--field)]`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={url}
@@ -1484,7 +1481,7 @@ function HeroMedia({ post, image, video }: { post: MetricoolPost; image: string 
   const format = postFormat(post)
   if (image && !failed) {
     return (
-      <div className="flex max-h-[45dvh] w-full items-center justify-center overflow-hidden rounded-2xl bg-[#3a3830] md:max-h-[70vh]">
+      <div className="flex max-h-[45dvh] w-full items-center justify-center overflow-hidden rounded-2xl bg-[var(--field)] md:max-h-[70vh]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={image}
@@ -1510,7 +1507,7 @@ function HeroMedia({ post, image, video }: { post: MetricoolPost; image: string 
     )
   }
   return (
-    <div className="flex min-h-[12rem] w-full items-center justify-center rounded-2xl bg-[#3a3830] text-white/35">
+    <div className="flex min-h-[12rem] w-full items-center justify-center rounded-2xl bg-[var(--field)] text-white/35">
       <FormatGlyph id={format.id} large />
     </div>
   )

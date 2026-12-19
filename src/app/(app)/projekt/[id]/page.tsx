@@ -185,7 +185,9 @@ export default async function ProjektDetailPage({
                   </div>
                   <span
                     className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
-                      milestone.state === 'erledigt' ? 'bg-emerald-400/20 text-emerald-200' : 'bg-amber-300/20 text-amber-100'
+                      milestone.state === 'erledigt'
+                        ? 'border border-[var(--awg-hairline)] bg-white/10 text-[var(--foreground)]'
+                        : 'border border-[var(--awg-hairline)] text-[var(--awg-muted-strong)]'
                     }`}
                   >
                     {milestone.state === 'erledigt' ? 'Erledigt' : 'Offen'}

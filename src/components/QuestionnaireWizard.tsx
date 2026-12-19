@@ -472,7 +472,7 @@ export default function QuestionnaireWizard({
                         active
                           ? 'bg-white text-[var(--field)]'
                           : complete
-                            ? 'bg-emerald-300/20 text-emerald-100'
+                            ? 'bg-white/15 text-[var(--foreground)]'
                             : 'bg-white/10 text-white/70'
                       }`}
                     >

@@ -68,7 +68,9 @@ export default function AcceptInvitePage() {
   if (awaitingConfirmation) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <div className="w-full max-w-sm space-y-3 rounded-3xl bg-[var(--card)] p-8 text-center shadow-sm">
+        <div className="w-full max-w-sm space-y-3 rounded-3xl border border-[var(--awg-hairline)] bg-[var(--card)] p-8 text-center shadow-sm">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/AWG_logo_weis.png" alt="AWG" className="mx-auto h-10 w-auto" />
           <h1 className="text-2xl font-light">Fast geschafft</h1>
           <p className="text-sm text-white/70">
             Wir haben dir eine E-Mail geschickt. Klick auf den Bestätigungslink darin,
@@ -83,8 +85,10 @@ export default function AcceptInvitePage() {
     <div className="flex min-h-screen items-center justify-center">
       <form
         onSubmit={handleSignup}
-        className="w-full max-w-sm space-y-4 rounded-3xl bg-[var(--card)] p-8 shadow-sm"
+        className="w-full max-w-sm space-y-4 rounded-3xl border border-[var(--awg-hairline)] bg-[var(--card)] p-8 shadow-sm"
       >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/AWG_logo_weis.png" alt="AWG" className="mx-auto h-10 w-auto" />
         <h1 className="text-2xl font-light">Willkommen bei AWG</h1>
         <p className="text-sm text-white/70">
           Leg dein Konto an, um mit dem Onboarding zu starten.
@@ -141,7 +145,7 @@ export default function AcceptInvitePage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-full bg-[var(--field)] px-4 py-3 font-medium text-white transition active:scale-95 active:brightness-90 disabled:opacity-50 disabled:active:scale-100"
+          className="awg-cta w-full px-4 py-3 disabled:opacity-50"
         >
           {loading ? 'Wird angelegt...' : 'Konto erstellen'}
         </button>
