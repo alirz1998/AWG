@@ -50,7 +50,7 @@ export default async function AdminKundenPage() {
 
       {!companies || companies.length === 0 ? (
         <div className="space-y-4">
-          <p className="text-sm text-[var(--muted)]">Noch keine Kunden angelegt.</p>
+          <p className="text-sm text-[var(--muted)]">Noch keine Kunden angelegt. Lege den ersten Kunden an, dann kannst du Projekte und Einladungen ergänzen.</p>
           {isStaff && (
             <ViewAsStartForm
               target="demo"

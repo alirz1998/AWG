@@ -4,6 +4,7 @@ import LinksList from '@/components/LinksList'
 import { getDemoOverview } from '@/lib/demo-customer'
 import { loadPortalProject } from '@/lib/customer-portal'
 import { getLinks } from '@/lib/project-overview'
+import { portalCan } from '@/lib/customer-portal'
 
 export default async function ProjektLinksPage({
   searchParams,
@@ -13,6 +14,8 @@ export default async function ProjektLinksPage({
   const { project: projectParam } = await searchParams
   const loaded = await loadPortalProject(projectParam)
   if (!loaded.ok) redirect('redirectTo' in loaded ? loaded.redirectTo : '/dashboard')
+
+  if (!portalCan(loaded.portal, 'links')) redirect('/dashboard')
 
   const { project, preview, supabase } = loaded.portal
   const links = preview?.mode === 'demo' ? getDemoOverview(project.id).links : await getLinks(supabase, project.id)

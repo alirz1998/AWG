@@ -36,7 +36,12 @@ export default async function AdminProjektePage() {
       </div>
 
       {!projects || projects.length === 0 ? (
-        <p className="text-sm text-[var(--muted)]">Noch keine Projekte angelegt.</p>
+        <div className="space-y-3">
+          <p className="text-sm text-[var(--muted)]">Noch keine Projekte angelegt.</p>
+          <Link href="/admin/projekte/neu" className={btnPrimary}>
+            + Projekt
+          </Link>
+        </div>
       ) : (
         <ul className="space-y-2">
           {(projects as ProjectRow[]).map((p) => {

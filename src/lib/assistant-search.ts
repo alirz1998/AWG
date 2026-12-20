@@ -1,5 +1,6 @@
 import type { createClient } from '@/lib/supabase/server'
 import { DOC_TYPE_LABELS, SERVICE_LABELS } from '@/lib/labels'
+import { canViewDocumentType } from '@/lib/permissions'
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
@@ -43,7 +44,8 @@ export type LinkMatch = {
 export async function searchDocumentsAndLinks(
   supabase: SupabaseServerClient,
   query: string,
-  projectIds: string[] | null
+  projectIds: string[] | null,
+  role?: string | null,
 ): Promise<{ documents: DocumentMatch[]; links: LinkMatch[] }> {
   const tokens = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (tokens.length === 0 || (projectIds && projectIds.length === 0)) {
@@ -72,7 +74,7 @@ export async function searchDocumentsAndLinks(
       const label = DOC_TYPE_LABELS[d.doc_type] ?? d.doc_type
       return { ...d, company, service, label }
     })
-    .filter((d) => matchesQuery(`${d.company} ${d.service} ${d.label}`, tokens))
+    .filter((d) => (!role || canViewDocumentType(role, d.doc_type)) && matchesQuery(`${d.company} ${d.service} ${d.label}`, tokens))
     .slice(0, 8)
 
   const matchedLinks = (linkRows ?? [])

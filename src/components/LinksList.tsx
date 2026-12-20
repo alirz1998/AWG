@@ -3,7 +3,7 @@ import DeleteItemButton from '@/components/DeleteItemButton'
 
 export default function LinksList({ links, editable }: { links: ProjectLink[]; editable?: boolean }) {
   if (links.length === 0) {
-    return <p className="text-sm text-white/60">Noch keine Links hinterlegt.</p>
+    return <p className="text-sm text-white/60">Noch keine Links hinterlegt. Geteilte Ordner und Formulare landen hier.</p>
   }
 
   return (

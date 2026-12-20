@@ -4,6 +4,7 @@ import CredentialsList from '@/components/CredentialsList'
 import { getDemoOverview } from '@/lib/demo-customer'
 import { loadPortalProject } from '@/lib/customer-portal'
 import { getCredentials } from '@/lib/project-overview'
+import { portalCan } from '@/lib/customer-portal'
 
 export default async function ProjektZugangsdatenPage({
   searchParams,
@@ -13,6 +14,8 @@ export default async function ProjektZugangsdatenPage({
   const { project: projectParam } = await searchParams
   const loaded = await loadPortalProject(projectParam)
   if (!loaded.ok) redirect('redirectTo' in loaded ? loaded.redirectTo : '/dashboard')
+
+  if (!portalCan(loaded.portal, 'credentials')) redirect('/dashboard')
 
   const { project, preview, supabase } = loaded.portal
   const credentials =

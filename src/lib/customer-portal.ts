@@ -4,6 +4,12 @@ import { getDemoOverview, type Milestone, type ProjectContent } from '@/lib/demo
 import { getProjectOverview, type Deadline } from '@/lib/project-overview'
 import type { PortalProject, ViewAsState } from '@/lib/view-as'
 import { getActiveViewAs } from '@/lib/view-as-server'
+import {
+  customerRoleForProject,
+  filterDocumentsByRole,
+  roleHasCapability,
+  type CustomerRole,
+} from '@/lib/permissions'
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
@@ -30,6 +36,7 @@ export type LoadedPortal = {
   project: PortalProject
   projects: PortalProject[]
   preview: ViewAsState | null
+  role: CustomerRole | 'awg_staff'
 }
 
 export function deadlinesToMilestones(deadlines: Deadline[]): Milestone[] {
@@ -83,7 +90,10 @@ export async function loadPortalProject(
       if (preview.projects.length === 0) return { ok: false, redirectTo: '/dashboard' }
       return { ok: false, notFound: true }
     }
-    return { ok: true, portal: { supabase, project, projects: preview.projects, preview } }
+    return {
+      ok: true,
+      portal: { supabase, project, projects: preview.projects, preview, role: 'awg_staff' },
+    }
   }
 
   const projects = (roles as RoleRow[]).map(projectFromRole).filter((project): project is PortalProject => !!project)
@@ -93,11 +103,37 @@ export async function loadPortalProject(
     return { ok: false, redirectTo: '/dashboard' }
   }
 
-  return { ok: true, portal: { supabase, project, projects, preview: null } }
+  const role = customerRoleForProject(roles, project.id) ?? 'ansprechperson'
+  return { ok: true, portal: { supabase, project, projects, preview: null, role } }
 }
 
 export async function loadProjectContent(portal: LoadedPortal): Promise<ProjectContent> {
-  if (portal.preview?.mode === 'demo') return getDemoOverview(portal.project.id)
+  if (portal.preview?.mode === 'demo') {
+    const demo = getDemoOverview(portal.project.id)
+    return {
+      ...demo,
+      documents: filterDocumentsByRole(demo.documents, portal.role === 'awg_staff' ? 'awg_admin' : portal.role),
+      credentials: roleHasCapability(portal.role === 'awg_staff' ? 'awg_admin' : portal.role, 'credentials')
+        ? demo.credentials
+        : [],
+    }
+  }
   const overview = await getProjectOverview(portal.supabase, portal.project.id)
-  return { ...overview, milestones: deadlinesToMilestones(overview.deadlines) }
+  const role = portal.role === 'awg_staff' ? 'awg_admin' : portal.role
+  return {
+    ...overview,
+    documents: filterDocumentsByRole(overview.documents, role),
+    credentials: roleHasCapability(role, 'credentials') ? overview.credentials : [],
+    links: roleHasCapability(role, 'links') ? overview.links : [],
+    deadlines: roleHasCapability(role, 'deadlines') ? overview.deadlines : [],
+    calendarEntries: roleHasCapability(role, 'calendar') ? overview.calendarEntries : [],
+    meetings: roleHasCapability(role, 'meetings') ? overview.meetings : [],
+    questionnaireAnswers: roleHasCapability(role, 'questionnaire') ? overview.questionnaireAnswers : {},
+    milestones: deadlinesToMilestones(roleHasCapability(role, 'deadlines') ? overview.deadlines : []),
+  }
+}
+
+export function portalCan(portal: LoadedPortal, capability: Parameters<typeof roleHasCapability>[1]): boolean {
+  const role = portal.role === 'awg_staff' ? 'awg_admin' : portal.role
+  return roleHasCapability(role, capability)
 }

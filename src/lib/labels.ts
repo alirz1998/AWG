@@ -2,9 +2,11 @@ export const ROLE_LABELS: Record<string, string> = {
   geschaeftsfuehrer: 'Geschäftsführer',
   inhaber: 'Inhaber',
   marketingabteilung: 'Marketingabteilung',
+  buchhaltung_kunde: 'Buchhaltung (Kunde)',
   ansprechperson: 'Ansprechperson',
   awg_team: 'AWG Team',
   awg_admin: 'AWG Admin',
+  buchhaltung: 'AWG Buchhaltung',
 }
 
 export const SERVICE_LABELS: Record<string, string> = {

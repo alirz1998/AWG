@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { SERVICE_LABELS, ROLE_LABELS } from '@/lib/labels'
 import DeleteItemButton from '@/components/DeleteItemButton'
 import { inviteDeliveryHint, sendInviteEmail } from '@/lib/invite-client'
+import { CUSTOMER_INVITE_ROLES } from '@/lib/permissions'
 
 type ProjectOption = {
   id: string
@@ -23,12 +24,7 @@ type InvitationRow = {
   projects: { service_type: string; companies: { name: string } | { name: string }[] } | { service_type: string; companies: { name: string } | { name: string }[] }[] | null
 }
 
-const ROLES = [
-  { value: 'geschaeftsfuehrer', label: 'Geschäftsführer' },
-  { value: 'inhaber', label: 'Inhaber' },
-  { value: 'marketingabteilung', label: 'Marketingabteilung' },
-  { value: 'ansprechperson', label: 'Ansprechperson' },
-]
+const ROLES = CUSTOMER_INVITE_ROLES
 
 const STATUS_LABELS: Record<string, string> = {
   offen: 'Offen',

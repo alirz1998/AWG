@@ -4,6 +4,7 @@ import DeadlinesList from '@/components/DeadlinesList'
 import { getDemoOverview } from '@/lib/demo-customer'
 import { loadPortalProject } from '@/lib/customer-portal'
 import { getDeadlines } from '@/lib/project-overview'
+import { portalCan } from '@/lib/customer-portal'
 
 export default async function ProjektDeadlinesPage({
   searchParams,
@@ -13,6 +14,8 @@ export default async function ProjektDeadlinesPage({
   const { project: projectParam } = await searchParams
   const loaded = await loadPortalProject(projectParam)
   if (!loaded.ok) redirect('redirectTo' in loaded ? loaded.redirectTo : '/dashboard')
+
+  if (!portalCan(loaded.portal, 'deadlines')) redirect('/dashboard')
 
   const { project, preview, supabase } = loaded.portal
   const deadlines =

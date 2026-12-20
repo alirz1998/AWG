@@ -62,9 +62,14 @@ function DeadlinesForm() {
       <Link href="/dashboard" className="text-sm text-white/60 underline">
         ← Zurück zum Dashboard
       </Link>
-      <h1 className="mb-6 mt-4 text-2xl font-light">Deadline hinzufügen</h1>
+      <div className="mb-6 mt-4 flex flex-wrap items-end justify-between gap-3">
+        <h1 className="text-2xl font-light">Deadlines</h1>
+        <a href="#deadline-form" className="inline-flex min-h-11 items-center rounded-full bg-[var(--cta)] px-4 text-sm font-medium text-[var(--cta-text)]">
+          + Neu
+        </a>
+      </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form id="deadline-form" onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-sm font-medium">Projekt</label>
           <select

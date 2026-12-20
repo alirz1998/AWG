@@ -4,6 +4,7 @@ import MeetingsList from '@/components/MeetingsList'
 import { getDemoOverview } from '@/lib/demo-customer'
 import { loadPortalProject } from '@/lib/customer-portal'
 import { getMeetings } from '@/lib/project-overview'
+import { portalCan } from '@/lib/customer-portal'
 
 export default async function ProjektMeetingsPage({
   searchParams,
@@ -13,6 +14,8 @@ export default async function ProjektMeetingsPage({
   const { project: projectParam } = await searchParams
   const loaded = await loadPortalProject(projectParam)
   if (!loaded.ok) redirect('redirectTo' in loaded ? loaded.redirectTo : '/dashboard')
+
+  if (!portalCan(loaded.portal, 'meetings')) redirect('/dashboard')
 
   const { project, preview, supabase } = loaded.portal
   const meetings =

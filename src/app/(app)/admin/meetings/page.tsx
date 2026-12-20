@@ -94,12 +94,19 @@ function MeetingsForm() {
       <Link href="/dashboard" className="text-sm text-white/60 underline">
         ← Zurück zum Dashboard
       </Link>
-      <h1 className="mb-1 mt-4 text-2xl font-light">Meeting hinzufügen</h1>
-      <p className="mb-6 text-sm text-white/60">
-        Notizen und Termin eines Meetings, sichtbar für den Kunden im Projekt.
-      </p>
+      <div className="mb-6 mt-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-light">Meetings</h1>
+          <p className="mt-2 text-sm text-white/60">
+            Notizen und Termin eines Meetings, sichtbar für den Kunden im Projekt.
+          </p>
+        </div>
+        <a href="#meeting-form" className="inline-flex min-h-11 items-center rounded-full bg-[var(--cta)] px-4 text-sm font-medium text-[var(--cta-text)]">
+          + Neu
+        </a>
+      </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form id="meeting-form" onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-sm font-medium">Projekt</label>
           <select

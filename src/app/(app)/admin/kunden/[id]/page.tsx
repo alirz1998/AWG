@@ -9,6 +9,8 @@ import ViewAsStartForm from '@/components/ViewAsStartForm'
 import { isMissingMetricoolColumn } from '@/lib/content-kalender'
 import { userIsAwgStaff } from '@/lib/view-as-server'
 import { getAuthUser } from '@/lib/auth-session'
+import { getCallerAccess } from '@/lib/permissions-server'
+import { rolesHaveCapability } from '@/lib/permissions'
 
 export default async function AdminKundeDetailPage({
   params,
@@ -22,6 +24,10 @@ export default async function AdminKundeDetailPage({
   if (!user) {
     redirect('/login')
   }
+
+  const access = await getCallerAccess()
+  const canDelete = rolesHaveCapability(access?.roles, 'customers.delete')
+  const canWriteBrandKit = rolesHaveCapability(access?.roles, 'brandKit.write')
 
   const [withMetricool, isStaff, { data: projects }] = await Promise.all([
     supabase
@@ -58,7 +64,7 @@ export default async function AdminKundeDetailPage({
       </Link>
       <div className="mb-1 mt-4 flex items-start justify-between gap-2">
         <h1 className="text-2xl font-light">{company.name}</h1>
-        <DeleteCompanyButton companyId={company.id} companyName={company.name} />
+        {canDelete ? <DeleteCompanyButton companyId={company.id} companyName={company.name} /> : null}
       </div>
       {company.branche && <p className="mb-1 text-sm text-white/60">{company.branche}</p>}
       <div className="mb-4">
@@ -74,6 +80,14 @@ export default async function AdminKundeDetailPage({
           <ViewAsStartForm target="company" companyId={company.id} />
         </div>
       )}
+      {canWriteBrandKit ? (
+        <Link
+          href={`/admin/kunden/${company.id}/brand-kit`}
+          className="mb-6 inline-flex min-h-11 items-center rounded-full border border-[var(--hairline)] px-4 text-sm font-medium text-white"
+        >
+          Brand-Kit öffnen
+        </Link>
+      ) : null}
 
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-medium">Projekte</h2>

@@ -6,17 +6,13 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { SERVICE_LABELS } from '@/lib/labels'
 import { inviteDeliveryHint, sendInviteEmail } from '@/lib/invite-client'
+import { CUSTOMER_INVITE_ROLES } from '@/lib/permissions'
 
 type Company = { id: string; name: string }
 
 const SERVICE_TYPES = Object.entries(SERVICE_LABELS).map(([value, label]) => ({ value, label }))
 
-const ROLES = [
-  { value: 'geschaeftsfuehrer', label: 'Geschäftsführer' },
-  { value: 'inhaber', label: 'Inhaber' },
-  { value: 'marketingabteilung', label: 'Marketingabteilung' },
-  { value: 'ansprechperson', label: 'Ansprechperson' },
-]
+const ROLES = CUSTOMER_INVITE_ROLES
 
 function ProjektNeuForm() {
   const supabase = createClient()

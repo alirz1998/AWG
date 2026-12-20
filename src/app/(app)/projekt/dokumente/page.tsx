@@ -4,6 +4,7 @@ import DocumentsList from '@/components/DocumentsList'
 import { getDemoOverview } from '@/lib/demo-customer'
 import { loadPortalProject } from '@/lib/customer-portal'
 import { getDocuments } from '@/lib/project-overview'
+import { filterDocumentsByRole } from '@/lib/permissions'
 
 export default async function ProjektDokumentePage({
   searchParams,
@@ -14,9 +15,11 @@ export default async function ProjektDokumentePage({
   const loaded = await loadPortalProject(projectParam)
   if (!loaded.ok) redirect('redirectTo' in loaded ? loaded.redirectTo : '/dashboard')
 
-  const { project, preview, supabase } = loaded.portal
-  const documents =
-    preview?.mode === 'demo' ? getDemoOverview(project.id).documents : await getDocuments(supabase, project.id)
+  const { project, preview, supabase, role } = loaded.portal
+  const documents = filterDocumentsByRole(
+    preview?.mode === 'demo' ? getDemoOverview(project.id).documents : await getDocuments(supabase, project.id),
+    role === 'awg_staff' ? 'awg_admin' : role,
+  )
 
   return (
     <div className="mx-auto max-w-2xl p-8">
