@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import AwgLogo from '@/components/AwgLogo'
+import LegalLinks from '@/components/LegalLinks'
 import { createClient } from '@/lib/supabase/client'
 
 type InvitePreview = {
@@ -119,11 +120,12 @@ export default function AcceptInvitePage() {
   const loginHref = `/login?next=${encodeURIComponent(`/einladung/${token}`)}`
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--background)] px-4 py-10">
-      <form
-        onSubmit={handleSignup}
-        className="w-full max-w-sm space-y-4 rounded-3xl border border-[var(--hairline)] bg-[var(--card)] p-8"
-      >
+    <div className="flex min-h-screen flex-col bg-[var(--background)] px-4 py-10">
+      <div className="flex flex-1 items-center justify-center">
+        <form
+          onSubmit={handleSignup}
+          className="w-full max-w-sm space-y-4 rounded-3xl border border-[var(--hairline)] bg-[var(--card)] p-8"
+        >
         <AwgLogo className="mx-auto h-12 w-auto" />
         <h1 className="text-2xl font-light text-white">Willkommen bei AWG</h1>
         <p className="text-sm text-[var(--muted)]">{intro}</p>
@@ -193,14 +195,16 @@ export default function AcceptInvitePage() {
           </p>
         )}
 
-        <button
-          type="submit"
-          disabled={loading || blocked || Boolean(previewError)}
-          className="w-full rounded-full bg-[var(--cta)] px-4 py-3 font-medium text-[var(--cta-text)] transition active:scale-95 disabled:opacity-50 disabled:active:scale-100"
-        >
-          {loading ? 'Wird angelegt...' : 'Konto erstellen'}
-        </button>
-      </form>
+          <button
+            type="submit"
+            disabled={loading || blocked || Boolean(previewError)}
+            className="w-full rounded-full bg-[var(--cta)] px-4 py-3 font-medium text-[var(--cta-text)] transition active:scale-95 disabled:opacity-50 disabled:active:scale-100"
+          >
+            {loading ? 'Wird angelegt...' : 'Konto erstellen'}
+          </button>
+        </form>
+      </div>
+      <LegalLinks className="pt-8" />
     </div>
   )
 }

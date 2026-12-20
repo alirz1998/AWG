@@ -100,7 +100,7 @@ async function ContentKalenderPageInner({
       weekMonday: monday,
     })
     if (refreshed.unauthorized) redirect('/login')
-    if (refreshed.payload.unavailable) redirect('/content-kalender')
+    if (refreshed.payload.unavailable || refreshed.payload.clientBrandsDisabled) redirect('/content-kalender')
     redirect(
       contentKalenderHref({
         month: monday ? monday.slice(0, 7) : parsed.month,
@@ -119,6 +119,21 @@ async function ContentKalenderPageInner({
     weekMonday: monday,
   })
   if (loaded.unauthorized) redirect('/login')
+
+  if (loaded.payload.clientBrandsDisabled) {
+    return (
+      <div className="mx-auto max-w-3xl px-3 py-8 sm:px-8">
+        <Link href="/dashboard" className="text-sm text-white/60 underline">
+          ← Zurück zur Übersicht
+        </Link>
+        <h1 className="mb-3 mt-4 text-2xl font-light">Content-Kalender</h1>
+        <p className="rounded-2xl bg-[var(--card)] px-4 py-4 text-sm leading-relaxed text-white/80">
+          Metricool-Kundenmarken sind derzeit deaktiviert. Der Content-Kalender für externe Kundenkonten bleibt
+          ausgeschaltet, bis die Freigabe vorliegt.
+        </p>
+      </div>
+    )
+  }
 
   if (loaded.payload.unavailable) {
     return (

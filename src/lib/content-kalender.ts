@@ -6,6 +6,11 @@ import { getMetricoolScheduledPosts, type MetricoolPostsResult } from '@/lib/met
 import { getActiveViewAs } from '@/lib/view-as-server'
 import { userCanAccessContentKalender } from '@/lib/content-kalender-access-server'
 import {
+  isAwgInternalMetricoolBrand,
+  metricoolBrandFetchAllowed,
+  metricoolClientBrandsEnabled,
+} from '@/lib/metricool-client-brands'
+import {
   isValidDateKey,
   isValidMonth,
   monthBounds,
@@ -99,6 +104,9 @@ export async function loadContentCalendar(input: {
 
   if (!canAccess) {
     payload.unavailable = true
+    if (!metricoolClientBrandsEnabled() && (!isStaff || viewAs?.mode === 'company')) {
+      payload.clientBrandsDisabled = true
+    }
     return { unauthorized: false, payload }
   }
 
@@ -140,10 +148,14 @@ export async function loadContentCalendar(input: {
         return { unauthorized: false, payload }
       }
     } else {
-      selected =
-        loaded.companies.find((company) => cleanBlogId(company.metricool_blog_id)) ??
-        loaded.companies[0] ??
-        null
+      selected = metricoolClientBrandsEnabled()
+        ? (loaded.companies.find((company) => cleanBlogId(company.metricool_blog_id)) ??
+          loaded.companies[0] ??
+          null)
+        : (loaded.companies.find((company) => isAwgInternalMetricoolBrand(company.metricool_blog_id)) ??
+          loaded.companies.find((company) => !cleanBlogId(company.metricool_blog_id)) ??
+          loaded.companies[0] ??
+          null)
     }
   } else if (requested) {
     selected = loaded.companies.find((company) => company.id === requested) ?? loaded.companies[0] ?? null
@@ -165,6 +177,11 @@ export async function loadContentCalendar(input: {
   }
 
   payload.linked = true
+  if (!metricoolBrandFetchAllowed(blogId)) {
+    payload.clientBrandsDisabled = true
+    payload.error = 'Metricool-Kundenmarken sind derzeit deaktiviert.'
+    return { unauthorized: false, payload }
+  }
   const [loadedPosts, approvals] = await Promise.all([
     loadMonthWindowPosts(blogId, input.weekMonday ? weekMonthKeys(input.weekMonday) : [month], {
       refresh: input.refresh === true,
@@ -298,6 +315,14 @@ export async function saveContentApproval(
   if (access === 'missing') return { ok: false, status: 404, error: 'Diese Firma wurde nicht gefunden.' }
   if (access === 'forbidden') return { ok: false, status: 403, error: 'Kein Zugriff auf diese Firma.' }
   if (access === 'error') return { ok: false, status: 500, error: 'Die Freigabe konnte nicht geprüft werden.' }
+
+  const blogId = await loadCompanyBlogId(supabase, input.companyId)
+  if (blogId && !metricoolBrandFetchAllowed(blogId)) {
+    return { ok: false, status: 403, error: 'Metricool-Kundenmarken sind derzeit deaktiviert.' }
+  }
+  if (!isStaff && !metricoolClientBrandsEnabled()) {
+    return { ok: false, status: 403, error: 'Metricool-Kundenmarken sind derzeit deaktiviert.' }
+  }
 
   let status: ApprovalStatus | null = input.status
   if (!status) {
@@ -439,6 +464,16 @@ function companyRow(value: unknown): CompanyRow | null {
 function cleanBlogId(value: string | null | undefined): string | null {
   const trimmed = value?.trim() ?? ''
   return trimmed.length > 0 ? trimmed : null
+}
+
+async function loadCompanyBlogId(supabase: SupabaseServer, companyId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('companies')
+    .select('metricool_blog_id')
+    .eq('id', companyId)
+    .maybeSingle()
+  if (error || !data || !('metricool_blog_id' in data)) return null
+  return typeof data.metricool_blog_id === 'string' ? cleanBlogId(data.metricool_blog_id) : null
 }
 
 function unwrapOne(value: unknown): Record<string, unknown> | null {

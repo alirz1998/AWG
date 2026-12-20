@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import AwgLogo from '@/components/AwgLogo'
+import LegalLinks from '@/components/LegalLinks'
 import { createClient } from '@/lib/supabase/client'
 
 export default function BestaetigtPage() {
@@ -37,7 +38,8 @@ export default function BestaetigtPage() {
   }, [token])
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--background)] px-4">
+    <div className="flex min-h-screen flex-col bg-[var(--background)] px-4 py-10">
+      <div className="flex flex-1 items-center justify-center">
       <div className="w-full max-w-sm space-y-3 rounded-3xl border border-[var(--hairline)] bg-[var(--card)] p-8 text-center">
         <AwgLogo className="mx-auto h-12 w-auto" />
         {status === 'lädt' && <p className="text-white">Konto wird bestätigt...</p>}
@@ -49,6 +51,8 @@ export default function BestaetigtPage() {
           </p>
         )}
       </div>
+      </div>
+      <LegalLinks className="pt-8" />
     </div>
   )
 }
