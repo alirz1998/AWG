@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import LegalPageShell from '@/components/LegalPageShell'
 
+export const dynamic = 'force-dynamic'
+
 export const metadata: Metadata = {
   title: 'Impressum | AWG',
   description: 'Impressum der Application World (AWG) GmbH für das AWG-Portal.',
