@@ -85,20 +85,15 @@ export default async function DashboardPage({
         </div>
 
         <UpcomingSummary
-          items={[
-            ...(nextMeeting
+          items={
+            nextMeeting
               ? [{
                   href: `/admin/meetings/${nextMeeting.id}`,
                   label: nextMeeting.title,
                   detail: `${nextMeeting.company} · ${new Date(nextMeeting.date).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })}`,
                 }]
-              : []),
-            {
-              href: '/admin/termine',
-              label: 'Kalender',
-              detail: upcomingCount > 0 ? `${upcomingCount} Termine in den nächsten 14 Tagen` : 'Keine Termine in den nächsten 14 Tagen',
-            },
-          ]}
+              : []
+          }
         />
 
         <section className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-3">
@@ -119,15 +114,6 @@ export default async function DashboardPage({
           <DashboardCard href="/admin/termine" label="Kalender" hint="Nächste 14 Tage">
             {upcomingCount}
           </DashboardCard>
-          <DashboardCard
-            href={nextMeeting ? `/admin/projekte/${nextMeeting.projectId}` : '/admin/meetings'}
-            label="Nächstes Meeting"
-            hint={nextMeeting ? nextMeeting.company : 'Kein Meeting geplant'}
-          >
-            {nextMeeting
-              ? new Date(nextMeeting.date).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' })
-              : '—'}
-          </DashboardCard>
         </section>
 
         <Link href="/content-kalender" className={`${btnPrimary} mt-6 w-full`}>
@@ -143,12 +129,21 @@ export default async function DashboardPage({
             </Link>
           </div>
           {!recentProjects || recentProjects.length === 0 ? (
-            <EmptyState
-              title="Noch keine laufenden Projekte."
-              body="Lege zuerst einen Kunden und danach ein Projekt an."
-              actionHref="/admin/kunden/neu"
-              actionLabel="+ Kunde"
-            />
+            (companiesCount ?? 0) > 0 ? (
+              <EmptyState
+                title="Noch keine laufenden Projekte."
+                body="Lege dein erstes Projekt für einen bestehenden Kunden an."
+                actionHref="/admin/projekte/neu"
+                actionLabel="+ Projekt"
+              />
+            ) : (
+              <EmptyState
+                title="Noch keine laufenden Projekte."
+                body="Lege zuerst einen Kunden und danach ein Projekt an."
+                actionHref="/admin/kunden/neu"
+                actionLabel="+ Kunde"
+              />
+            )
           ) : (
             <ul className="divide-y divide-[var(--hairline)]">
               {recentProjects.map((project) => {
@@ -299,13 +294,6 @@ export default async function DashboardPage({
       href: `/projekt/meetings?project=${project.id}`,
       label: nextMeeting.title,
       detail: `Meeting · ${new Date(nextMeeting.meeting_date).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })}`,
-    })
-  }
-  if (roleHasCapability(visibleRole, 'deadlines') && nextDeadline) {
-    upcomingItems.push({
-      href: `/projekt/deadlines?project=${project.id}`,
-      label: nextDeadline.title,
-      detail: `Deadline · ${new Date(nextDeadline.due_date).toLocaleDateString('de-AT')}`,
     })
   }
   if (newestDoc) {
