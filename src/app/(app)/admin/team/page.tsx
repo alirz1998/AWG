@@ -1,56 +1,18 @@
-'use client'
-
-import { useState } from 'react'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase/client'
-import { inviteDeliveryHint, sendInviteEmail } from '@/lib/invite-client'
-import { btnPrimary } from '@/lib/ui'
+import EmptyState from '@/components/EmptyState'
+import QuickAction from '@/components/QuickAction'
+import TeamInviteForm from '@/components/TeamInviteForm'
+import TeamRoleEditor from '@/components/TeamRoleEditor'
+import { ROLE_LABELS } from '@/lib/labels'
+import { requireCapability } from '@/lib/permissions-server'
+import { loadTeamDirectory } from '@/lib/team-server'
 
-const STAFF_ROLES = [
-  { value: 'awg_team', label: 'AWG Team' },
-  { value: 'awg_admin', label: 'AWG Admin' },
-  { value: 'buchhaltung', label: 'Buchhaltung' },
-]
-
-export default function AdminTeamPage() {
-  const supabase = createClient()
-
-  const [email, setEmail] = useState('')
-  const [role, setRole] = useState(STAFF_ROLES[0].value)
-
-  const [inviteLink, setInviteLink] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    setLoading(true)
-    setError(null)
-    setInviteLink(null)
-    setNotice(null)
-
-    // Team-Einladungen gehören zu keiner Firma/keinem Projekt.
-    const { data: invite, error: inviteError } = await supabase
-      .from('invitations')
-      .insert({ email, role })
-      .select('token')
-      .single()
-
-    if (inviteError || !invite) {
-      setLoading(false)
-      setError('Einladung konnte nicht angelegt werden.')
-      return
-    }
-
-    const delivery = await sendInviteEmail(invite.token)
-    setLoading(false)
-    setInviteLink(`${window.location.origin}/einladung/${invite.token}`)
-    setNotice(inviteDeliveryHint(delivery))
-  }
+export default async function AdminTeamPage() {
+  const access = await requireCapability('team.manage')
+  const { members, invites } = await loadTeamDirectory()
 
   return (
-    <div className="mx-auto max-w-lg p-8">
+    <div className="mx-auto max-w-lg px-4 py-6 sm:px-8 sm:py-8">
       <Link href="/dashboard" className="text-sm text-white/60 underline">
         ← Zurück zum Dashboard
       </Link>
@@ -58,59 +20,65 @@ export default function AdminTeamPage() {
         <div>
           <h1 className="text-2xl font-light">Team</h1>
           <p className="mt-2 text-sm text-white/60">
-            Lade ein neues AWG-Team-Mitglied ein. Kunden und Ansprechpersonen lädst du unter Kunden → Person einladen ein.
+            AWG-Mitarbeiter und offene Team-Einladungen. Kunden lädst du unter Kunden → Person einladen ein.
           </p>
         </div>
-        <a href="#team-einladen" className={btnPrimary}>
-          + Team-Mitglied einladen
-        </a>
+        <QuickAction href="#team-einladen" label="+ Team-Mitglied" />
       </div>
 
-      <form id="team-einladen" onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className="block text-sm font-medium">E-Mail</label>
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded-full border-none bg-[var(--field)] px-5 py-3 text-white placeholder:text-white/40"
+      <section className="mb-10">
+        <h2 className="mb-3 font-medium">Aktuelles Team</h2>
+        {members.length === 0 ? (
+          <EmptyState
+            title="Noch niemand im Team."
+            body="Lade das erste AWG-Mitglied über das Formular unten ein."
+            actionHref="#team-einladen"
+            actionLabel="Jetzt einladen"
           />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium">Rolle</label>
-          <select
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-            className="mt-1 w-full rounded-full border-none bg-[var(--field)] px-5 py-3 text-white placeholder:text-white/40"
-          >
-            {STAFF_ROLES.map((r) => (
-              <option key={r.value} value={r.value}>
-                {r.label}
-              </option>
+        ) : (
+          <ul className="space-y-2">
+            {members.map((member) => (
+              <li key={member.userId} className="rounded-2xl border border-[var(--hairline)] bg-[var(--card)] p-4 text-sm">
+                <p className="font-medium text-white">{member.name || member.email || 'AWG-Mitglied'}</p>
+                <p className="text-[var(--muted)]">
+                  {member.email ?? 'E-Mail derzeit nicht verfügbar'} · {ROLE_LABELS[member.role] ?? member.role}
+                </p>
+                <TeamRoleEditor
+                  userId={member.userId}
+                  currentRole={member.role}
+                  disabled={member.userId === access.userId}
+                />
+              </li>
             ))}
-          </select>
-        </div>
+          </ul>
+        )}
+      </section>
 
-        {error && <p className="text-sm text-red-400">{error}</p>}
+      <section className="mb-10">
+        <h2 className="mb-3 font-medium">Offene Team-Einladungen</h2>
+        {invites.length === 0 ? (
+          <p className="text-sm text-[var(--muted)]">Keine offenen Team-Einladungen.</p>
+        ) : (
+          <ul className="space-y-2">
+            {invites.map((invite) => {
+              const expired = new Date(invite.expires_at) < new Date()
+              return (
+                <li key={invite.id} className="rounded-2xl bg-[var(--card)] p-4 text-sm">
+                  <p className="font-medium">{invite.email}</p>
+                  <p className="text-white/60">
+                    {ROLE_LABELS[invite.role] ?? invite.role} · {expired ? 'Abgelaufen' : 'Offen'}
+                  </p>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full rounded-full bg-[var(--cta)] px-4 py-3 font-medium text-[var(--cta-text)] transition active:scale-95 disabled:opacity-50 disabled:active:scale-100"
-        >
-          {loading ? 'Wird gesendet...' : 'Team-Mitglied einladen'}
-        </button>
-      </form>
-
-      {notice && <p className="mt-4 text-sm text-green-300">{notice}</p>}
-      {inviteLink && (
-        <div className="mt-6 rounded-2xl border border-green-400/30 bg-green-500/10 p-4">
-          <p className="text-sm font-medium text-green-300">Einladungslink:</p>
-          <p className="mt-1 break-all text-sm text-green-400">{inviteLink}</p>
-        </div>
-      )}
+      <section>
+        <h2 className="mb-3 font-medium">Neues Team-Mitglied einladen</h2>
+        <TeamInviteForm />
+      </section>
     </div>
   )
 }

@@ -7,7 +7,9 @@ export async function proxy(request: NextRequest) {
   // Impressum und Datenschutz bleiben ohne Login erreichbar.
   // Die Proxy erneuert höchstens die Session und leitet diese Pfade nicht auf /login um.
   if (PUBLIC_LEGAL_PATHS.has(request.nextUrl.pathname)) {
-    return NextResponse.next()
+    const requestHeaders = new Headers(request.headers)
+    requestHeaders.set('x-pathname', request.nextUrl.pathname)
+    return NextResponse.next({ request: { headers: requestHeaders } })
   }
 
   return refreshAuthSession(request)

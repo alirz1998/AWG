@@ -12,6 +12,7 @@ import {
   type ContentCalendarPayload,
 } from '@/lib/content-kalender-types'
 import { viennaMondayKey } from '@/lib/metricool-model'
+import { userCanAccessContentKalender } from '@/lib/content-kalender-access-server'
 
 type ContentKalenderSearchParams = Promise<{
   month?: string
@@ -40,6 +41,7 @@ async function ContentKalenderPageInner({
   searchParams: ContentKalenderSearchParams
 }) {
   if (!(await ensureSignedIn())) redirect('/login')
+  if (!(await userCanAccessContentKalender())) redirect('/dashboard')
 
   const params = await searchParams
   const ansicht = parseAnsicht(params.ansicht)

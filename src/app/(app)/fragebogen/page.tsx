@@ -7,6 +7,8 @@ import { getAuthUser } from '@/lib/auth-session'
 import { getDemoOverview } from '@/lib/demo-customer'
 import { getQuestionnaireAnswers } from '@/lib/project-overview'
 import { getActiveViewAs } from '@/lib/view-as-server'
+import { getCallerAccess } from '@/lib/permissions-server'
+import { rolesHaveCapability } from '@/lib/permissions'
 import { PortalSkeleton } from '@/components/PortalSkeleton'
 
 function FragebogenFallback() {
@@ -22,6 +24,11 @@ export default async function FragebogenPage({
   const supabase = await createClient()
   const user = await getAuthUser()
   if (!user) redirect('/login')
+
+  const access = await getCallerAccess()
+  if (access && !access.viewAsActive && !access.staffRole && !rolesHaveCapability(access.roles, 'questionnaire')) {
+    redirect('/dashboard')
+  }
 
   const viewAs = await getActiveViewAs(supabase)
   if (!viewAs) {

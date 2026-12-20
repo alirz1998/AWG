@@ -2,7 +2,7 @@ import type { Deadline } from '@/lib/project-overview'
 
 export default function DeadlinesList({ deadlines }: { deadlines: Deadline[] }) {
   if (deadlines.length === 0) {
-    return <p className="text-sm text-white/60">Noch keine Deadline hinterlegt.</p>
+    return <p className="text-sm text-white/60">Noch keine Deadline hinterlegt. Sobald ein Termin feststeht, siehst du ihn hier.</p>
   }
 
   const today = new Date().toISOString().slice(0, 10)

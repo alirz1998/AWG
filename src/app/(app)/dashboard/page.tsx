@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import DashboardCard from '@/components/DashboardCard'
-import { SERVICE_LABELS, PROJECT_STATUS_LABELS } from '@/lib/labels'
+import { SERVICE_LABELS, PROJECT_STATUS_LABELS, DOC_TYPE_LABELS } from '@/lib/labels'
 import { QUESTIONNAIRE_QUESTIONS, countAnsweredFromRows } from '@/lib/questionnaire'
 import { hasDeadlines, hasCalendar } from '@/lib/project-features'
 import { getUpcomingEvents, countEventsWithinDays } from '@/lib/calendar-overview'
@@ -12,6 +12,11 @@ import { userCanAccessContentKalender } from '@/lib/content-kalender-access-serv
 import { getAuthUser, getUserProjectRoles } from '@/lib/auth-session'
 import { halloGreeting } from '@/lib/greeting'
 import { btnPrimary } from '@/lib/ui'
+import UpcomingSummary, { type UpcomingItem } from '@/components/UpcomingSummary'
+import EmptyState from '@/components/EmptyState'
+import QuickAction from '@/components/QuickAction'
+import { primaryCustomerRole, primaryStaffRole, roleHasCapability } from '@/lib/permissions'
+import { filterDocumentsByRole } from '@/lib/permissions'
 
 export default async function DashboardPage({
   searchParams,
@@ -32,8 +37,10 @@ export default async function DashboardPage({
     userCanAccessContentKalender(supabase),
   ])
 
-  const isStaff = !viewAs && roles.some((r) => r.role === 'awg_admin' || r.role === 'awg_team')
-  const isBuchhaltung = !viewAs && !isStaff && roles.some((r) => r.role === 'buchhaltung')
+  const staffRole = primaryStaffRole(roles)
+  const isStaff = !viewAs && (staffRole === 'awg_admin' || staffRole === 'awg_team')
+  const isBuchhaltung = !viewAs && !isStaff && staffRole === 'buchhaltung'
+  const customerRole = viewAs ? 'geschaeftsfuehrer' : primaryCustomerRole(roles)
 
   const vorname = user.user_metadata?.vorname as string | undefined
   const greeting = halloGreeting(viewAs?.mode === 'demo' ? 'Lena' : vorname)
@@ -72,6 +79,28 @@ export default async function DashboardPage({
           subtitle="Kunden, Projekte und anstehende Termine auf einen Blick."
         />
 
+        <div className="mt-6 flex flex-wrap gap-2">
+          <QuickAction href="/admin/kunden/neu" label="+ Kunde" />
+          <QuickAction href="/admin/projekte/neu" label="+ Projekt" />
+        </div>
+
+        <UpcomingSummary
+          items={[
+            ...(nextMeeting
+              ? [{
+                  href: `/admin/meetings/${nextMeeting.id}`,
+                  label: nextMeeting.title,
+                  detail: `${nextMeeting.company} · ${new Date(nextMeeting.date).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })}`,
+                }]
+              : []),
+            {
+              href: '/admin/termine',
+              label: 'Kalender',
+              detail: upcomingCount > 0 ? `${upcomingCount} Termine in den nächsten 14 Tagen` : 'Keine Termine in den nächsten 14 Tagen',
+            },
+          ]}
+        />
+
         <section className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-3">
           <DashboardCard href="/admin/kunden" label="Kunden">
             {companiesCount ?? 0}
@@ -82,9 +111,11 @@ export default async function DashboardPage({
           <DashboardCard href="/admin/projekte" label="Projekte">
             {projectsCount ?? 0}
           </DashboardCard>
-          <DashboardCard href="/admin/team" label="Team">
-            {teamCount}
-          </DashboardCard>
+          {staffRole === 'awg_admin' ? (
+            <DashboardCard href="/admin/team" label="Team">
+              {teamCount}
+            </DashboardCard>
+          ) : null}
           <DashboardCard href="/admin/termine" label="Kalender" hint="Nächste 14 Tage">
             {upcomingCount}
           </DashboardCard>
@@ -112,7 +143,12 @@ export default async function DashboardPage({
             </Link>
           </div>
           {!recentProjects || recentProjects.length === 0 ? (
-            <p className="text-sm text-[var(--muted)]">Noch keine laufenden Projekte.</p>
+            <EmptyState
+              title="Noch keine laufenden Projekte."
+              body="Lege zuerst einen Kunden und danach ein Projekt an."
+              actionHref="/admin/kunden/neu"
+              actionLabel="+ Kunde"
+            />
           ) : (
             <ul className="divide-y divide-[var(--hairline)]">
               {recentProjects.map((project) => {
@@ -188,6 +224,8 @@ export default async function DashboardPage({
     { data: answerRows },
     { data: nextDeadline },
     { data: nextEntry },
+    { data: nextMeeting },
+    { data: latestDocuments },
   ] = demoSnapshot
     ? [
         { count: demoSnapshot.docsCount },
@@ -196,6 +234,8 @@ export default async function DashboardPage({
         { data: null },
         { data: demoSnapshot.nextDeadline },
         { data: demoSnapshot.nextEntry },
+        { data: null },
+        { data: [] },
       ]
     : await Promise.all([
         supabase.from('documents').select('id', { count: 'exact', head: true }).eq('project_id', project.id),
@@ -224,6 +264,20 @@ export default async function DashboardPage({
               .limit(1)
               .maybeSingle()
           : Promise.resolve({ data: null }),
+        supabase
+          .from('meetings')
+          .select('id, title, meeting_date')
+          .eq('project_id', project.id)
+          .gte('meeting_date', new Date().toISOString())
+          .order('meeting_date', { ascending: true })
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from('documents')
+          .select('id, doc_type, uploaded_at')
+          .eq('project_id', project.id)
+          .order('uploaded_at', { ascending: false })
+          .limit(8),
       ])
 
   const answeredCount = demoSnapshot ? demoSnapshot.answeredCount : countAnsweredFromRows(answerRows)
@@ -233,13 +287,41 @@ export default async function DashboardPage({
     const item = row.projects as unknown as { status: string }
     return item.status !== 'abgeschlossen'
   }).length
+  const visibleRole = customerRole ?? 'ansprechperson'
+  const visibleDocs = filterDocumentsByRole(
+    ((latestDocuments as { id: string; doc_type: string; uploaded_at: string }[] | null) ?? []),
+    visibleRole,
+  )
+  const newestDoc = visibleDocs[0] ?? null
+  const upcomingItems: UpcomingItem[] = []
+  if (roleHasCapability(visibleRole, 'meetings') && nextMeeting) {
+    upcomingItems.push({
+      href: `/projekt/meetings?project=${project.id}`,
+      label: nextMeeting.title,
+      detail: `Meeting · ${new Date(nextMeeting.meeting_date).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })}`,
+    })
+  }
+  if (roleHasCapability(visibleRole, 'deadlines') && nextDeadline) {
+    upcomingItems.push({
+      href: `/projekt/deadlines?project=${project.id}`,
+      label: nextDeadline.title,
+      detail: `Deadline · ${new Date(nextDeadline.due_date).toLocaleDateString('de-AT')}`,
+    })
+  }
+  if (newestDoc) {
+    upcomingItems.push({
+      href: `/projekt/dokumente?project=${project.id}`,
+      label: DOC_TYPE_LABELS[newestDoc.doc_type] ?? newestDoc.doc_type,
+      detail: `Neu · ${new Date(newestDoc.uploaded_at).toLocaleDateString('de-AT')}`,
+    })
+  }
 
   return (
     <DashboardShell>
       <DashboardHeader
         kicker={project.companies.name}
         title={greeting}
-        subtitle="Willkommen in Ihrem AWG Client-Portal"
+        subtitle="Dein AWG Client-Portal"
         meta={SERVICE_LABELS[project.service_type] ?? project.service_type}
       />
 
@@ -265,19 +347,25 @@ export default async function DashboardPage({
         </div>
       )}
 
+      <UpcomingSummary items={upcomingItems} />
+
       <section className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <DashboardCard href={`/projekt?project=${project.id}`} label="Aktive Projekte" hint="Laufende Kampagnen">
-          {activeCount}
-        </DashboardCard>
-        <DashboardCard
-          href={`/fragebogen?project=${project.id}`}
-          label="Zielgruppenanalyse"
-          hint={questionnaireOpen ? 'Noch offen' : 'Vollständig'}
-        >
-          {answeredCount}
-          <span className="text-[var(--muted)]">/{totalQuestions}</span>
-        </DashboardCard>
-        {showsDeadlines ? (
+        {roleHasCapability(visibleRole, 'projects') ? (
+          <DashboardCard href={`/projekt?project=${project.id}`} label="Aktive Projekte" hint="Laufende Kampagnen">
+            {activeCount}
+          </DashboardCard>
+        ) : null}
+        {roleHasCapability(visibleRole, 'questionnaire') ? (
+          <DashboardCard
+            href={`/fragebogen?project=${project.id}`}
+            label="Zielgruppenanalyse"
+            hint={questionnaireOpen ? 'Noch offen' : 'Vollständig'}
+          >
+            {answeredCount}
+            <span className="text-[var(--muted)]">/{totalQuestions}</span>
+          </DashboardCard>
+        ) : null}
+        {roleHasCapability(visibleRole, 'deadlines') && showsDeadlines ? (
           <DashboardCard
             href={`/projekt/deadlines?project=${project.id}`}
             label="Nächste Deadline"
@@ -285,7 +373,7 @@ export default async function DashboardPage({
           >
             {nextDeadline ? new Date(nextDeadline.due_date).toLocaleDateString('de-AT') : '—'}
           </DashboardCard>
-        ) : showsCalendar ? (
+        ) : roleHasCapability(visibleRole, 'calendar') && showsCalendar ? (
           <DashboardCard
             href={`/projekt/kalender?project=${project.id}`}
             label="Nächster Termin"
@@ -301,17 +389,26 @@ export default async function DashboardPage({
           </DashboardCard>
         )}
         <DashboardCard href={`/projekt/dokumente?project=${project.id}`} label="Dokumente">
-          {docsCount ?? 0}
+          {visibleDocs.length || docsCount || 0}
         </DashboardCard>
-        <DashboardCard href={`/projekt/links?project=${project.id}`} label="Links">
-          {linksCount ?? 0}
-        </DashboardCard>
-        <DashboardCard href={`/projekt/zugangsdaten?project=${project.id}`} label="Zugangsdaten">
-          {credentialsCount ?? 0}
-        </DashboardCard>
+        {roleHasCapability(visibleRole, 'links') ? (
+          <DashboardCard href={`/projekt/links?project=${project.id}`} label="Links">
+            {linksCount ?? 0}
+          </DashboardCard>
+        ) : null}
+        {roleHasCapability(visibleRole, 'credentials') ? (
+          <DashboardCard href={`/projekt/zugangsdaten?project=${project.id}`} label="Zugangsdaten">
+            {credentialsCount ?? 0}
+          </DashboardCard>
+        ) : null}
+        {roleHasCapability(visibleRole, 'brandKit.read') ? (
+          <DashboardCard href={`/projekt/brand-kit?project=${project.id}`} label="Brand-Kit" hint="Farben, Schriften, Dateien">
+            →
+          </DashboardCard>
+        ) : null}
       </section>
 
-      {showContentKalender ? (
+      {showContentKalender && roleHasCapability(visibleRole, 'contentCalendar') ? (
         <Link href={`/content-kalender?companyId=${project.companies.id}`} className={`${btnPrimary} mt-6 w-full`}>
           Content-Kalender öffnen
           <span aria-hidden="true" className="ml-2">→</span>

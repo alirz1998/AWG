@@ -69,7 +69,7 @@ function tabsFor(shell: PortalShell): AppTab[] {
 }
 
 function moreLinksFor(shell: PortalShell): MoreLink[] {
-  return moreLinksForPortal(shell.kind)
+  return moreLinksForPortal(shell.kind, shell.staffRole)
 }
 
 function desktopLinksFor(shell: PortalShell): MoreLink[] {

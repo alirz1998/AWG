@@ -70,6 +70,7 @@ export async function POST(request: Request) {
         project.service_type,
         project.companies.id,
         await userCanAccessContentKalender(supabase),
+        selected.role,
       )
       contextLines.push(
         `Der Nutzer ist Kunde bei "${project.companies.name}", Rolle: ${
@@ -191,7 +192,12 @@ Regeln:
         toolResults.push({ type: 'tool_result', tool_use_id: block.id, content: 'ok' })
       } else if (block.name === 'find_documents') {
         const input = block.input as { query?: string }
-        const results = await searchDocumentsAndLinks(supabase, input.query ?? '', searchScope)
+        const results = await searchDocumentsAndLinks(
+          supabase,
+          input.query ?? '',
+          searchScope,
+          isStaff ? 'awg_admin' : (projectRoles[0]?.role ?? null),
+        )
         toolResults.push({
           type: 'tool_result',
           tool_use_id: block.id,

@@ -101,12 +101,19 @@ function DokumenteForm() {
       <Link href="/dashboard" className="text-sm text-white/60 underline">
         ← Zurück zum Dashboard
       </Link>
-      <h1 className="mb-1 mt-4 text-2xl font-light">Dokument hochladen</h1>
-      <p className="mb-6 text-sm text-white/70">
-        Dokument scannen oder als PDF hochladen und einem Projekt zuordnen.
-      </p>
+      <div className="mb-6 mt-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-light">Dokumente</h1>
+          <p className="mt-2 text-sm text-white/70">
+            Dokument scannen oder als PDF hochladen und einem Projekt zuordnen.
+          </p>
+        </div>
+        <a href="#dokument-form" className="inline-flex min-h-11 items-center rounded-full bg-[var(--cta)] px-4 text-sm font-medium text-[var(--cta-text)]">
+          + Neu
+        </a>
+      </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form id="dokument-form" onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-sm font-medium">Projekt</label>
           <select

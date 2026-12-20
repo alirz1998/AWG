@@ -7,6 +7,7 @@ import {
   metricoolClientBrandsEnabled,
 } from '@/lib/metricool-client-brands'
 import { getActiveViewAs, userIsAwgStaff } from '@/lib/view-as-server'
+import { rolesHaveCapability } from '@/lib/permissions'
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
@@ -17,6 +18,8 @@ const loadContentKalenderAccess = cache(async (): Promise<boolean> => {
   const client = await createClient()
   const staff = await userIsAwgStaff(client, user.id)
   const viewAs = staff ? await getActiveViewAs(client) : null
+  const roles = await getUserProjectRoles()
+  if (!staff && !rolesHaveCapability(roles, 'contentCalendar')) return false
 
   if (staff && !viewAs) return true
   if (viewAs?.mode === 'demo') return true

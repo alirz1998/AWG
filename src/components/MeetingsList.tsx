@@ -24,7 +24,7 @@ function MeetingNotes({ notes, className }: { notes: string; className?: string 
 
 export default function MeetingsList({ meetings, editable, onDeleted }: { meetings: MeetingWithProject[]; editable?: boolean; onDeleted?: () => void }) {
   if (meetings.length === 0) {
-    return <p className="text-sm text-white/60">Noch kein Meeting hinterlegt.</p>
+    return <p className="text-sm text-white/60">Noch kein Meeting hinterlegt. Neue Termine erscheinen hier, sobald sie geplant sind.</p>
   }
 
   const now = new Date().toISOString()

@@ -8,6 +8,7 @@ import {
   rolesIndicateStaff,
   type PortalKind,
 } from '@/lib/portal-shell-resolve'
+import { primaryCustomerRole, primaryStaffRole, type CustomerRole, type StaffRole } from '@/lib/permissions'
 import { getStaffShell, userIsAwgStaff, type StaffCompanyOption } from '@/lib/view-as-server'
 import type { ViewAsState } from '@/lib/view-as'
 
@@ -22,6 +23,8 @@ export type PortalShell = {
   badge: string | null
   projectId: string | null
   companyId: string | null
+  staffRole: StaffRole | null
+  customerRole: CustomerRole | null
 }
 
 const EMPTY_SHELL: PortalShell = {
@@ -33,6 +36,8 @@ const EMPTY_SHELL: PortalShell = {
   badge: null,
   projectId: null,
   companyId: null,
+  staffRole: null,
+  customerRole: null,
 }
 
 export const getPortalShell = cache(async (): Promise<PortalShell> => {
@@ -70,6 +75,8 @@ export const getPortalShell = cache(async (): Promise<PortalShell> => {
       badge: viewAs?.kundennummer ?? null,
       projectId: firstProject?.id ?? null,
       companyId: viewAs?.companyId ?? null,
+      staffRole: primaryStaffRole(roles) ?? 'awg_team',
+      customerRole: viewAs ? 'geschaeftsfuehrer' : null,
     }
   }
 
@@ -86,6 +93,8 @@ export const getPortalShell = cache(async (): Promise<PortalShell> => {
       badge: null,
       projectId: null,
       companyId: null,
+      staffRole: 'buchhaltung',
+      customerRole: null,
     }
   }
 
@@ -107,5 +116,7 @@ export const getPortalShell = cache(async (): Promise<PortalShell> => {
     badge: company?.kundennummer ?? null,
     projectId: first?.project_id ?? project?.id ?? null,
     companyId: company?.id ?? null,
+    staffRole: null,
+    customerRole: primaryCustomerRole(roles),
   }
 })

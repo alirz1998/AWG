@@ -3,7 +3,7 @@ import type { DocumentWithLink } from '@/lib/project-overview'
 
 export default function DocumentsList({ documents }: { documents: DocumentWithLink[] }) {
   if (documents.length === 0) {
-    return <p className="text-sm text-white/60">Noch kein Dokument hinterlegt.</p>
+    return <p className="text-sm text-white/60">Noch kein Dokument hinterlegt. Sobald AWG etwas hochlädt, erscheint es hier.</p>
   }
 
   return (

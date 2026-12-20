@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 import CalendarEntriesList from '@/components/CalendarEntriesList'
 import DocumentsList from '@/components/DocumentsList'
 import MeetingsList from '@/components/MeetingsList'
-import { loadPortalProject, loadProjectContent } from '@/lib/customer-portal'
+import { loadPortalProject, loadProjectContent, portalCan } from '@/lib/customer-portal'
 import { DOC_TYPE_LABELS, PROJECT_STATUS_LABELS, SERVICE_LABELS } from '@/lib/labels'
 
 const TABS = [
@@ -37,7 +37,9 @@ export default async function ProjektDetailPage({
   const { project, projects, preview } = loaded.portal
   const content = await loadProjectContent(loaded.portal)
   const active: TabId = isTab(tab) ? tab : 'uebersicht'
-  const invoices = content.documents.filter((doc) => doc.doc_type === 'rechnung')
+  const invoices = portalCan(loaded.portal, 'documents.commercial')
+    ? content.documents.filter((doc) => doc.doc_type === 'rechnung')
+    : []
   const upcomingMeetings = content.meetings.filter((meeting) => meeting.meeting_date >= new Date().toISOString())
   const upcomingEntries = content.calendarEntries.filter((entry) => entry.scheduled_at >= new Date().toISOString())
 
@@ -135,6 +137,16 @@ export default async function ProjektDetailPage({
             )}
           </section>
 
+          {portalCan(loaded.portal, 'brandKit.read') ? (
+            <Link
+              href={`/projekt/brand-kit?project=${project.id}`}
+              className="block rounded-full bg-[var(--field)] px-4 py-3 text-center text-sm font-medium text-white"
+            >
+              Brand-Kit öffnen
+            </Link>
+          ) : null}
+
+          {portalCan(loaded.portal, 'documents.commercial') ? (
           <section className="rounded-3xl bg-[var(--card)] p-5">
             <h2 className="mb-2 font-medium">Rechnungen</h2>
             {invoices.length === 0 ? (
@@ -152,13 +164,16 @@ export default async function ProjektDetailPage({
               </ul>
             )}
           </section>
+          ) : null}
 
-          <Link
-            href={`/fragebogen?project=${project.id}`}
-            className="block rounded-full bg-[var(--field)] px-4 py-3 text-center text-sm font-medium text-white"
-          >
-            Zielgruppenanalyse öffnen
-          </Link>
+          {portalCan(loaded.portal, 'questionnaire') ? (
+            <Link
+              href={`/fragebogen?project=${project.id}`}
+              className="block rounded-full bg-[var(--field)] px-4 py-3 text-center text-sm font-medium text-white"
+            >
+              Zielgruppenanalyse öffnen
+            </Link>
+          ) : null}
         </div>
       )}
 
@@ -199,14 +214,20 @@ export default async function ProjektDetailPage({
 
       {active === 'termine' && (
         <div className="space-y-4">
-          <section className="rounded-3xl bg-[var(--card)] p-5">
-            <h2 className="mb-3 font-medium">Kalender</h2>
-            <CalendarEntriesList entries={content.calendarEntries} />
-          </section>
-          <section className="rounded-3xl bg-[var(--card)] p-5">
-            <h2 className="mb-3 font-medium">Meetings</h2>
-            <MeetingsList meetings={content.meetings} />
-          </section>
+          {portalCan(loaded.portal, 'calendar') ? (
+            <section className="rounded-3xl bg-[var(--card)] p-5">
+              <h2 className="mb-3 font-medium">Kalender</h2>
+              <CalendarEntriesList entries={content.calendarEntries} />
+            </section>
+          ) : null}
+          {portalCan(loaded.portal, 'meetings') ? (
+            <section className="rounded-3xl bg-[var(--card)] p-5">
+              <h2 className="mb-3 font-medium">Meetings</h2>
+              <MeetingsList meetings={content.meetings} />
+            </section>
+          ) : (
+            <p className="text-sm text-white/60">Für diese Rolle gibt es hier keine Termine.</p>
+          )}
         </div>
       )}
     </div>

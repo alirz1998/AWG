@@ -89,7 +89,9 @@ export function getClientNavItems(
   serviceType: string,
   companyId?: string,
   showContentKalender = true,
+  customerRole?: string | null,
 ): NavItem[] {
+  const accountingOnly = customerRole === 'buchhaltung_kunde'
   const items: NavItem[] = [
     {
       label: 'Übersicht',
@@ -103,7 +105,7 @@ export function getClientNavItems(
     },
   ]
 
-  if (showContentKalender) {
+  if (showContentKalender && !accountingOnly) {
     items.push({
       label: 'Content-Kalender',
       href: companyId ? `/content-kalender?companyId=${companyId}` : '/content-kalender',
@@ -111,35 +113,44 @@ export function getClientNavItems(
     })
   }
 
-  items.push(
-    {
+  if (!accountingOnly) {
+    items.push({
       label: 'Zielgruppenanalyse ausfüllen',
       href: `/fragebogen?project=${projectId}`,
       description: 'Den Fragebogen zur Zielgruppenanalyse ausfüllen oder bearbeiten',
-    },
-    {
-      label: 'Projektdetail ansehen',
-      href: `/projekt/${projectId}`,
-      description: 'Status, Meilensteine, Dokumente und Termine des Projekts ansehen',
-    },
-    {
+    })
+  }
+
+  items.push({
+    label: 'Projektdetail ansehen',
+    href: `/projekt/${projectId}`,
+    description: 'Status, Meilensteine, Dokumente und Termine des Projekts ansehen',
+  })
+
+  if (customerRole === 'geschaeftsfuehrer' || customerRole === 'inhaber' || !customerRole) {
+    items.push({
       label: 'Zugangsdaten ansehen',
       href: `/projekt/zugangsdaten?project=${projectId}`,
       description: 'Zugangsdaten für dieses Projekt ansehen',
-    },
-    {
-      label: 'Meetings ansehen',
-      href: `/projekt/meetings?project=${projectId}`,
-      description: 'Meeting-Notizen und Termine für dieses Projekt ansehen',
-    },
-    {
-      label: 'Kalender abonnieren',
-      href: '/kalender-abo',
-      description: 'Termine, Deadlines und Meetings für dein Projekt automatisch in deinem eigenen Kalender (z. B. Apple Kalender) anzeigen lassen',
-    },
-  )
+    })
+  }
 
-  if (hasDeadlines(serviceType)) {
+  if (!accountingOnly) {
+    items.push(
+      {
+        label: 'Meetings ansehen',
+        href: `/projekt/meetings?project=${projectId}`,
+        description: 'Meeting-Notizen und Termine für dieses Projekt ansehen',
+      },
+      {
+        label: 'Kalender abonnieren',
+        href: '/kalender-abo',
+        description: 'Termine, Deadlines und Meetings für dein Projekt automatisch in deinem eigenen Kalender (z. B. Apple Kalender) anzeigen lassen',
+      },
+    )
+  }
+
+  if (!accountingOnly && hasDeadlines(serviceType)) {
     items.push({
       label: 'Deadlines ansehen',
       href: `/projekt/deadlines?project=${projectId}`,
@@ -147,7 +158,7 @@ export function getClientNavItems(
     })
   }
 
-  if (hasCalendar(serviceType)) {
+  if (!accountingOnly && hasCalendar(serviceType)) {
     items.push({
       label: 'Termine ansehen',
       href: `/projekt/kalender?project=${projectId}`,

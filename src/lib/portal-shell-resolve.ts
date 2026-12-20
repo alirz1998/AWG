@@ -49,15 +49,17 @@ export function tabsForPortal(input: {
   showContentKalender: boolean
   projectId?: string | null
   companyId?: string | null
+  customerRole?: string | null
 }): AppTab[] {
   if (input.kind === 'buchhaltung') return getBuchhaltungTabs()
   if (input.kind === 'staff') return getStaffTabs(true)
   if (input.kind === 'guest') return []
+  const accountingCustomer = input.customerRole === 'buchhaltung_kunde'
   return getCustomerTabs({
-    showContentKalender: input.showContentKalender,
+    showContentKalender: accountingCustomer ? false : input.showContentKalender,
     projectId: input.projectId ?? undefined,
     companyId: input.companyId ?? undefined,
-  })
+  }).filter((tab) => !(accountingCustomer && tab.id === 'fragebogen'))
 }
 
 export function desktopLinksForPortal(input: {
@@ -65,22 +67,38 @@ export function desktopLinksForPortal(input: {
   showContentKalender: boolean
   projectId?: string | null
   companyId?: string | null
+  staffRole?: string | null
+  customerRole?: string | null
 }): MoreLink[] {
   if (input.kind === 'buchhaltung') return [{ label: 'Buchhaltung', href: '/admin/buchhaltung' }]
   if (input.kind === 'staff') {
-    return STAFF_DESKTOP_LINKS.filter((link) => link.href !== '/content-kalender' || input.showContentKalender)
+    return STAFF_DESKTOP_LINKS.filter((link) => {
+      if (link.href === '/content-kalender' && !input.showContentKalender) return false
+      if (link.href === '/admin/team' && input.staffRole && input.staffRole !== 'awg_admin') return false
+      if (link.href === '/admin/buchhaltung' && input.staffRole && input.staffRole !== 'awg_admin') return false
+      return true
+    })
   }
   if (input.kind === 'guest') return []
-  return [
+  const links = [
     ...tabsForPortal(input)
       .filter((tab) => tab.id !== 'mehr')
       .map((tab) => ({ label: tab.label === 'Content' ? 'Content-Kalender' : tab.label, href: tab.href })),
-    { label: 'Kalender abonnieren', href: '/kalender-abo' },
   ]
+  if (input.customerRole !== 'buchhaltung_kunde') {
+    links.push({ label: 'Kalender abonnieren', href: '/kalender-abo' })
+  }
+  return links
 }
 
-export function moreLinksForPortal(kind: PortalKind): MoreLink[] {
+export function moreLinksForPortal(kind: PortalKind, staffRole?: string | null): MoreLink[] {
   if (kind === 'buchhaltung' || kind === 'guest') return []
-  if (kind === 'staff') return STAFF_MORE_LINKS
+  if (kind === 'staff') {
+    return STAFF_MORE_LINKS.filter((link) => {
+      if (link.href === '/admin/team' && staffRole && staffRole !== 'awg_admin') return false
+      if (link.href === '/admin/buchhaltung' && staffRole && staffRole !== 'awg_admin') return false
+      return true
+    })
+  }
   return CUSTOMER_MORE_LINKS
 }

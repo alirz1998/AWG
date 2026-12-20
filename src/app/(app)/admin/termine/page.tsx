@@ -36,16 +36,37 @@ export default async function AdminTerminePage() {
             Alle anstehenden Deadlines, Drehtermine und Meetings über alle Kunden hinweg.
           </p>
         </div>
-        <Link
-          href="/kalender-abo"
-          className="inline-flex min-h-11 items-center justify-center rounded-full border border-[var(--hairline)] px-4 text-sm font-medium text-white"
-        >
-          Kalender abonnieren
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/admin/meetings"
+            className="inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--cta)] px-4 text-sm font-medium text-[var(--cta-text)]"
+          >
+            + Neu
+          </Link>
+          <Link
+            href="/kalender-abo"
+            className="inline-flex min-h-11 items-center justify-center rounded-full border border-[var(--hairline)] px-4 text-sm font-medium text-white"
+          >
+            Kalender abonnieren
+          </Link>
+        </div>
       </div>
 
       {events.length === 0 ? (
-        <p className="text-sm text-white/60">Nichts Anstehendes.</p>
+        <div className="space-y-3">
+          <p className="text-sm text-white/60">Nichts Anstehendes. Lege ein Meeting, eine Deadline oder einen Termin an.</p>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/meetings" className="rounded-full border border-[var(--hairline)] px-4 py-2 text-sm text-white">
+              Meeting
+            </Link>
+            <Link href="/admin/deadlines" className="rounded-full border border-[var(--hairline)] px-4 py-2 text-sm text-white">
+              Deadline
+            </Link>
+            <Link href="/admin/kalender" className="rounded-full border border-[var(--hairline)] px-4 py-2 text-sm text-white">
+              Termin
+            </Link>
+          </div>
+        </div>
       ) : (
         <ul className="space-y-2">
           {events.map((event) => {

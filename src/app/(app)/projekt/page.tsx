@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import ProjectDataSections from '@/components/ProjectDataSections'
-import { loadPortalProject, loadProjectContent } from '@/lib/customer-portal'
+import { loadPortalProject, loadProjectContent, portalCan } from '@/lib/customer-portal'
 import { SERVICE_LABELS } from '@/lib/labels'
 
 export default async function ProjektPage({
@@ -57,6 +57,12 @@ export default async function ProjektPage({
         </div>
       )}
 
+      {portalCan(loaded.portal, 'brandKit.read') ? (
+        <Link href={`/projekt/brand-kit?project=${project.id}`} className="mb-6 inline-block text-sm text-white/70 underline">
+          Brand-Kit öffnen
+        </Link>
+      ) : null}
+
       <ProjectDataSections
         projectId={project.id}
         serviceType={project.service_type}
@@ -67,6 +73,12 @@ export default async function ProjektPage({
         deadlines={content.deadlines}
         calendarEntries={content.calendarEntries}
         meetings={content.meetings}
+        showCredentials={portalCan(loaded.portal, 'credentials')}
+        showQuestionnaire={portalCan(loaded.portal, 'questionnaire')}
+        showLinks={portalCan(loaded.portal, 'links')}
+        showDeadlinesSection={portalCan(loaded.portal, 'deadlines')}
+        showCalendarSection={portalCan(loaded.portal, 'calendar')}
+        showMeetings={portalCan(loaded.portal, 'meetings')}
       />
     </div>
   )
