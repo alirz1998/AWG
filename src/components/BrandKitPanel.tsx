@@ -11,6 +11,22 @@ const KIND_LABELS: Record<string, string> = {
   other: 'Datei',
 }
 
+const FALLBACK_HEX = '#F2F2F2'
+
+function normalizeBrandHex(value: string): string | null {
+  const trimmed = value.trim()
+  const match = trimmed.match(/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)
+  if (!match) return null
+  const raw = match[1]
+  const expanded =
+    raw.length === 3 ? `${raw[0]}${raw[0]}${raw[1]}${raw[1]}${raw[2]}${raw[2]}` : raw
+  return `#${expanded.toUpperCase()}`
+}
+
+function colorInputValue(value: string): string {
+  return normalizeBrandHex(value) ?? FALLBACK_HEX
+}
+
 export default function BrandKitPanel({
   companyId,
   kit,
@@ -111,46 +127,77 @@ export default function BrandKitPanel({
         {colors.length === 0 ? (
           <p className="mt-2 text-sm text-[var(--muted)]">Noch keine Markenfarben hinterlegt.</p>
         ) : (
-          <ul className="mt-3 grid grid-cols-2 gap-2">
-            {colors.map((color) => (
-              <li key={`${color.name}-${color.hex}`}>
+          <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {colors.map((color, index) => (
+              <li key={`${color.name}-${color.hex}-${index}`} className="flex items-stretch gap-2">
                 <button
                   type="button"
                   onClick={() => copyHex(color.hex)}
-                  className="flex w-full items-center gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--card-alt)] p-3 text-left"
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--card-alt)] p-3 text-left"
                 >
-                  <span className="h-10 w-10 shrink-0 rounded-full border border-[var(--hairline)]" style={{ background: color.hex }} />
-                  <span>
-                    <span className="block text-sm text-white">{color.name}</span>
+                  <span
+                    className="h-10 w-10 shrink-0 rounded-full border border-[var(--hairline)]"
+                    style={{ background: colorInputValue(color.hex) }}
+                  />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm text-white">{color.name}</span>
                     <span className="block text-xs text-[var(--muted)]">{copied === color.hex ? 'Kopiert' : color.hex}</span>
                   </span>
                 </button>
+                {editable ? (
+                  <button
+                    type="button"
+                    aria-label={`${color.name} entfernen`}
+                    onClick={() => setColors((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                    className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--hairline)] text-sm text-[var(--muted)] transition hover:text-white active:scale-95"
+                  >
+                    ✕
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>
         )}
         {editable ? (
           <div className="mt-4 space-y-2">
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 value={colorName}
                 onChange={(event) => setColorName(event.target.value)}
                 placeholder="Name, z. B. Oliv"
                 className="min-h-11 flex-1 rounded-full bg-[var(--field)] px-4 text-sm text-white"
               />
-              <input
-                value={colorHex}
-                onChange={(event) => setColorHex(event.target.value)}
-                className="min-h-11 w-28 rounded-full bg-[var(--field)] px-3 text-sm text-white"
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={colorInputValue(colorHex)}
+                  onChange={(event) => setColorHex(event.target.value.toUpperCase())}
+                  aria-label="Farbe wählen"
+                  className="h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-full border border-[var(--hairline)] bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
+                />
+                <input
+                  value={colorHex}
+                  onChange={(event) => setColorHex(event.target.value)}
+                  aria-label="Hex-Wert"
+                  spellCheck={false}
+                  className="min-h-11 w-28 rounded-full bg-[var(--field)] px-3 text-sm text-white"
+                />
+              </div>
             </div>
             <button
               type="button"
               className={btnSecondary}
               onClick={() => {
+                const hex = normalizeBrandHex(colorHex)
                 if (!colorName.trim()) return
-                setColors((current) => [...current, { name: colorName.trim(), hex: colorHex.trim().toUpperCase() }])
+                if (!hex) {
+                  setError('Bitte einen gültigen Hex-Wert eingeben.')
+                  return
+                }
+                setError(null)
+                setColors((current) => [...current, { name: colorName.trim(), hex }])
                 setColorName('')
+                setColorHex(hex)
               }}
             >
               Farbe hinzufügen
