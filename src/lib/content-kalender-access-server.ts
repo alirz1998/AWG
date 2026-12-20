@@ -2,6 +2,10 @@ import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { getAuthUser, getUserProjectRoles, unwrapOne } from '@/lib/auth-session'
 import { canAccessContentKalender, type ContentKalenderProject } from '@/lib/content-kalender-access'
+import {
+  isAwgInternalMetricoolBrand,
+  metricoolClientBrandsEnabled,
+} from '@/lib/metricool-client-brands'
 import { getActiveViewAs, userIsAwgStaff } from '@/lib/view-as-server'
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
@@ -19,6 +23,7 @@ const loadContentKalenderAccess = cache(async (): Promise<boolean> => {
 
   if (viewAs?.mode === 'company') {
     const blogId = await loadCompanyBlogId(client, viewAs.companyId)
+    if (!metricoolClientBrandsEnabled()) return isAwgInternalMetricoolBrand(blogId)
     return canAccessContentKalender({
       staffAdmin: false,
       demoPreview: false,
@@ -26,6 +31,9 @@ const loadContentKalenderAccess = cache(async (): Promise<boolean> => {
       metricoolBlogIds: [blogId],
     })
   }
+
+  // Externe Kundenkonten sehen den Content-Kalender erst nach Metricool-Freigabe.
+  if (!metricoolClientBrandsEnabled()) return false
 
   const loaded = await loadCustomerAccessRows()
   return canAccessContentKalender({

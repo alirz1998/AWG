@@ -12,6 +12,7 @@
 // Ausreißer (viele verschiedene Monate), ohne normale Wiederholungen zu treffen.
 
 import { revalidateTag } from 'next/cache'
+import { metricoolBrandFetchAllowed } from '@/lib/metricool-client-brands'
 import { rateLimit } from '@/lib/rate-limit'
 import {
   isBlogId,
@@ -124,6 +125,16 @@ export async function getMetricoolScheduledPosts(
       refreshLimited: false,
       quotaLimited: false,
       error: 'invalid_blog_id',
+    }
+  }
+  if (!metricoolBrandFetchAllowed(blogId)) {
+    return {
+      configured: true,
+      posts: [],
+      fromCache: false,
+      refreshLimited: false,
+      quotaLimited: false,
+      error: 'client_brands_disabled',
     }
   }
 

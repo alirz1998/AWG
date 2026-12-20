@@ -33,6 +33,12 @@ export async function GET(request: NextRequest) {
   if (loaded.unauthorized) {
     return NextResponse.json({ error: 'Nicht angemeldet.' }, { status: 401, headers: PRIVATE })
   }
+  if (loaded.payload.clientBrandsDisabled) {
+    return NextResponse.json(
+      { error: 'Metricool-Kundenmarken sind derzeit deaktiviert.' },
+      { status: 403, headers: PRIVATE },
+    )
+  }
   if (loaded.payload.unavailable) {
     return NextResponse.json(
       { error: 'Der Content-Kalender ist für dieses Konto nicht freigeschaltet.' },

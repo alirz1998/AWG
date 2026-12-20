@@ -27,6 +27,8 @@ export type ContentCalendarPayload = {
   error: string | null
   /** Kunde ohne Social-Media-Projekt und ohne Metricool-Brand. */
   unavailable: boolean
+  /** Kunden-Brand angefragt, während METRICOOL_CLIENT_BRANDS_ENABLED aus ist. */
+  clientBrandsDisabled: boolean
 }
 
 export type ApprovalStatus = 'pending' | 'approved' | 'changes_requested' | 'rejected'
@@ -86,5 +88,6 @@ export function emptyCalendarPayload(month: string, isStaff: boolean): ContentCa
     preview: null,
     error: null,
     unavailable: false,
+    clientBrandsDisabled: false,
   }
 }

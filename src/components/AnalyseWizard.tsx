@@ -274,7 +274,7 @@ export default function AnalyseWizard() {
 
             <p className="mt-4 text-xs leading-relaxed text-white/55">
               Mit dem Absenden speichern wir Firma, Antworten und E-Mail, um dir die Auswertung bereitzustellen und dich zu deiner Anfrage kontaktieren zu können. Mehr dazu in der{' '}
-              <a href="https://awgit.at/datenschutzerklaerung" className="underline" target="_blank" rel="noopener noreferrer">
+              <a href="/datenschutz" className="underline">
                 Datenschutzerklärung
               </a>
               .

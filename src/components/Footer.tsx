@@ -1,3 +1,5 @@
+import Link from 'next/link'
+
 export default function Footer() {
   return (
     <footer className="mt-12 border-t border-[var(--hairline)] pb-[calc(1rem+env(safe-area-inset-bottom))] lg:pb-0">
@@ -8,22 +10,12 @@ export default function Footer() {
         <a href="https://awgit.at/kontact" target="_blank" rel="noopener noreferrer" className="hover:text-white">
           Kontakt
         </a>
-        <a
-          href="https://awgit.at/impressum"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-[var(--muted-strong)] hover:text-white"
-        >
+        <Link href="/impressum" className="text-[var(--muted-strong)] hover:text-white">
           Impressum
-        </a>
-        <a
-          href="https://awgit.at/datenschutzerklaerung"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-[var(--muted-strong)] hover:text-white"
-        >
-          Datenschutzerklärung
-        </a>
+        </Link>
+        <Link href="/datenschutz" className="text-[var(--muted-strong)] hover:text-white">
+          Datenschutz
+        </Link>
       </div>
       <div className="flex justify-center pb-8">
         <a
