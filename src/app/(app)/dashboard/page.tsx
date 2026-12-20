@@ -84,18 +84,6 @@ export default async function DashboardPage({
           <QuickAction href="/admin/projekte/neu" label="+ Projekt" />
         </div>
 
-        <UpcomingSummary
-          items={
-            nextMeeting
-              ? [{
-                  href: `/admin/meetings/${nextMeeting.id}`,
-                  label: nextMeeting.title,
-                  detail: `${nextMeeting.company} · ${new Date(nextMeeting.date).toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' })}`,
-                }]
-              : []
-          }
-        />
-
         <section className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-3">
           <DashboardCard href="/admin/kunden" label="Kunden">
             {companiesCount ?? 0}
@@ -113,6 +101,15 @@ export default async function DashboardPage({
           ) : null}
           <DashboardCard href="/admin/termine" label="Kalender" hint="Nächste 14 Tage">
             {upcomingCount}
+          </DashboardCard>
+          <DashboardCard
+            href={nextMeeting ? `/admin/meetings/${nextMeeting.id}` : '/admin/meetings'}
+            label="Nächstes Meeting"
+            hint={nextMeeting ? nextMeeting.company : 'Kein Meeting geplant'}
+          >
+            {nextMeeting
+              ? new Date(nextMeeting.date).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' })
+              : '—'}
           </DashboardCard>
         </section>
 
