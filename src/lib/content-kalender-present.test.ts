@@ -3,9 +3,13 @@ import { describe, it } from 'node:test'
 import { parseApprovalWrite } from '@/lib/content-approvals'
 import {
   approvalGroup,
+  dayHasUpcomingPosts,
   filterPosts,
+  postCardPresentation,
   postNeedsClientApproval,
   reviewPresentation,
+  upcomingPosts,
+  weekMetricLabel,
 } from '@/lib/content-kalender-present'
 import type { ContentApproval } from '@/lib/content-kalender-types'
 import type { MetricoolPost } from '@/lib/metricool-model'
@@ -29,6 +33,7 @@ function makePost(patch: Partial<MetricoolPost> & Pick<MetricoolPost, 'id' | 'st
 }
 
 const scheduled = makePost({ id: 'pending', status: 'Geplant', draft: false })
+const published = makePost({ id: 'live', status: 'Veröffentlicht', draft: false })
 const draft = makePost({ id: 'draft', status: 'Zur Freigabe', draft: true })
 const entwurf = makePost({ id: 'entwurf', status: 'Entwurf', draft: true })
 
@@ -38,6 +43,10 @@ describe('approval grouping for scheduled posts', () => {
     assert.equal(approvalGroup(undefined, scheduled), 'approved')
     assert.equal(reviewPresentation(undefined, scheduled).label, 'Freigegeben')
     assert.equal(reviewPresentation(undefined, scheduled).kind, 'approved')
+    assert.equal(postNeedsClientApproval(published), false)
+    assert.equal(approvalGroup(undefined, published), 'approved')
+    assert.equal(reviewPresentation(undefined, published).label, 'Veröffentlicht')
+    assert.equal(postCardPresentation(undefined, published).published, true)
   })
 
   it('keeps a scheduled post out of Zur Freigabe even after a mistaken rejection', () => {
@@ -66,6 +75,25 @@ describe('approval grouping for scheduled posts', () => {
     const approved = filterPosts(posts, 'alle', 'alle', 'approved', {})
     assert.deepEqual(needs.map((item) => item.id), ['draft'])
     assert.deepEqual(approved.map((item) => item.id), ['pending'])
+  })
+})
+
+describe('published posts stay out of upcoming views', () => {
+  it('filters published posts out of upcoming lists and counts', () => {
+    const posts = [scheduled, published, draft]
+    assert.deepEqual(
+      upcomingPosts(posts).map((item) => item.id),
+      ['pending', 'draft'],
+    )
+    assert.equal(dayHasUpcomingPosts([published]), false)
+    assert.equal(dayHasUpcomingPosts([published, scheduled]), true)
+  })
+
+  it('counts only unpublished posts in the week metric', () => {
+    const remaining = weekMetricLabel([scheduled, published], 'woche', '2026-12-21', '2026-12')
+    const noneOpen = weekMetricLabel([published], 'woche', '2026-12-21', '2026-12')
+    assert.match(remaining, /^1 Beitrag /)
+    assert.match(noneOpen, /^0 Beiträge /)
   })
 })
 

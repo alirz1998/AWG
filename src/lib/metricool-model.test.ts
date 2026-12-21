@@ -29,13 +29,62 @@ describe('normalizeMetricoolPosts status', () => {
     assert.equal(scheduled.draft, false)
   })
 
-  it('treats PUBLISHED posts as scheduled/live, not awaiting approval', () => {
+  it('treats PUBLISHED posts as published, not awaiting approval', () => {
     const published = post({
       draft: false,
       providers: [{ network: 'instagram', status: 'PUBLISHED', detailedStatus: 'SENT' }],
     })
-    assert.equal(published.status, 'Geplant')
+    assert.equal(published.status, 'Veröffentlicht')
     assert.equal(published.draft, false)
+  })
+
+  it('keeps mixed-network posts scheduled while any channel is still pending', () => {
+    const mixed = post({
+      draft: false,
+      providers: [
+        { network: 'instagram', status: 'PUBLISHED', detailedStatus: 'SENT', publicUrl: 'https://instagram.com/p/abc' },
+        { network: 'facebook', status: 'PENDING' },
+      ],
+    })
+    assert.equal(mixed.status, 'Geplant')
+  })
+
+  it('does not treat a manual PUBLISHED ping without a public link as live', () => {
+    const waiting = post({
+      draft: false,
+      autoPublish: false,
+      providers: [{ network: 'instagram', status: 'PUBLISHED', detailedStatus: 'SENT' }],
+    })
+    assert.equal(waiting.status, 'Geplant')
+  })
+
+  it('treats a manual post as published once Metricool returns a public link', () => {
+    const live = post({
+      draft: false,
+      autoPublish: false,
+      providers: [
+        {
+          network: 'instagram',
+          status: 'PUBLISHED',
+          detailedStatus: 'SENT',
+          publicUrl: 'https://instagram.com/p/live',
+        },
+      ],
+    })
+    assert.equal(live.status, 'Veröffentlicht')
+  })
+
+  it('keeps publishing, confirmation, and error states out of Veröffentlicht', () => {
+    assert.equal(post({ draft: false, providers: [{ network: 'instagram', status: 'PUBLISHING' }] }).status, 'Geplant')
+    assert.equal(
+      post({ draft: false, providers: [{ network: 'tiktok', status: 'AWAITING_CONFIRMATION' }] }).status,
+      'Geplant',
+    )
+    assert.equal(post({ draft: false, providers: [{ network: 'instagram', status: 'ERROR' }] }).status, 'Geplant')
+    assert.equal(
+      post({ draft: false, providers: [{ network: 'instagram', detailedStatus: 'AWAITING_PUBLICATION' }] }).status,
+      'Geplant',
+    )
   })
 
   it('keeps real review statuses awaiting approval', () => {
