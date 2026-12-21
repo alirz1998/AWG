@@ -101,3 +101,12 @@ Für den E-Mail-Versand in Vercel `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
 `RESEND_FROM_EMAIL` nur als Fallback, wenn SMTP nicht konfiguriert ist.
 `SUPABASE_SERVICE_ROLE_KEY` bleibt serverseitig und wird für die
 Einladungsregistrierung ohne zweite Bestätigungsmail gebraucht.
+
+Für In-App-Benachrichtigungen zuerst
+`supabase/migrations/notifications_and_push.sql` im SQL Editor ausführen.
+Die Glocke sieht vorerst nur AWG Admin und AWG Team. Optionaler Handy-Push
+braucht `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` und
+`VAPID_SUBJECT`. Der Hintergrund-Check für veröffentlichte Beiträge liegt
+unter `/api/cron/published-posts-notifications` und erwartet
+`Authorization: Bearer $CRON_SECRET`. `vercel.json` enthält bewusst keinen
+häufigen Cron, damit ein Hobby-Projekt weiter deployed.

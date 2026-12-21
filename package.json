@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-tests.mjs --test src/lib/metricool-model.test.ts src/lib/content-kalender-present.test.ts src/lib/content-kalender-access.test.ts src/lib/metricool-client-brands.test.ts src/lib/portal-shell-resolve.test.ts src/lib/email/layout.test.ts src/lib/email/transport.test.ts src/lib/invitation-registration.test.ts src/lib/permissions.test.ts",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-tests.mjs --test src/lib/metricool-model.test.ts src/lib/content-kalender-present.test.ts src/lib/content-kalender-access.test.ts src/lib/metricool-client-brands.test.ts src/lib/portal-shell-resolve.test.ts src/lib/email/layout.test.ts src/lib/email/transport.test.ts src/lib/invitation-registration.test.ts src/lib/permissions.test.ts src/lib/notifications.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -18,7 +18,8 @@
     "nodemailer": "^10.6.8",
     "pdf-lib": "^1.17.1",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -26,6 +27,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/web-push": "^3.6.4",
     "eslint": "^9",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
