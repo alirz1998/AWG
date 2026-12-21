@@ -39,11 +39,36 @@ export type MetricoolPost = {
   autoPublish: boolean | null
   /** true, sobald ein Kanal KI meldet; false bei explizitem false; sonst null. */
   isAiGenerated: boolean | null
+  /** true bei ERROR, FAILED oder PUBLISHING: trotz vergangener Uhrzeit nicht als live werten. */
+  publicationBlocked: boolean
 }
 
-/** Bereits live: Metricool PUBLISHED mit öffentlichem Link, nicht nur eingeplant. */
-export function isPublishedPost(post: Pick<MetricoolPost, 'status'>): boolean {
-  return post.status === 'Veröffentlicht'
+export type PublicationClockPost = Pick<
+  MetricoolPost,
+  'status' | 'draft' | 'dateTime' | 'publicationBlocked'
+>
+
+/**
+ * Live, wenn Metricool den Beitrag als veröffentlicht meldet oder die geplante
+ * Uhrzeit schon vorbei ist. Entwürfe, Freigaben und Fehler bleiben draußen.
+ */
+export function isPublishedPost(post: PublicationClockPost, now: Date = new Date()): boolean {
+  if (post.draft) return false
+  if (post.status === 'Entwurf' || post.status === 'Zur Freigabe') return false
+  if (post.status === 'Veröffentlicht') return true
+  if (post.publicationBlocked) return false
+  const when = Date.parse(post.dateTime)
+  return !Number.isNaN(when) && when <= now.getTime()
+}
+
+/** Setzt den Status auf Veröffentlicht, sobald die Uhrzeit-Regel greift. */
+export function applyPublicationClock(post: MetricoolPost, now: Date = new Date()): MetricoolPost {
+  if (!isPublishedPost(post, now) || post.status === 'Veröffentlicht') return post
+  return { ...post, status: 'Veröffentlicht' }
+}
+
+export function applyPublicationClockToAll(posts: MetricoolPost[], now: Date = new Date()): MetricoolPost[] {
+  return posts.map((post) => applyPublicationClock(post, now))
 }
 
 /** Stabiler Schlüssel für die Kundenfreigabe: Metricool-uuid, sonst die Post-ID. */
@@ -310,12 +335,12 @@ export function buildMonthGrid(month: string): MonthCell[] {
   return cells
 }
 
-export function normalizeMetricoolPosts(payload: unknown): MetricoolPost[] {
+export function normalizeMetricoolPosts(payload: unknown, now: Date = new Date()): MetricoolPost[] {
   const posts: MetricoolPost[] = []
   const seen = new Set<string>()
   extractList(payload).forEach((item, index) => {
     if (!isRecord(item)) return
-    const post = normalizePost(item, index)
+    const post = normalizePost(item, index, now)
     if (!post) return
     const key = post.uuid ?? post.id
     if (seen.has(key)) return
@@ -345,27 +370,31 @@ export function normalizeMetricoolBrands(payload: unknown): MetricoolBrand[] {
   return brands
 }
 
-function normalizePost(raw: Record<string, unknown>, index: number): MetricoolPost | null {
+function normalizePost(raw: Record<string, unknown>, index: number, now: Date): MetricoolPost | null {
   const when = readDate(raw)
   if (!when) return null
   const providers = readProviders(raw)
   const { draft, status } = readStatus(raw)
   const id = readString(raw, ['id']) ?? readString(raw, ['uuid']) ?? `post-${index}`
-  return {
-    id,
-    uuid: readString(raw, ['uuid']),
-    dateTime: when.iso,
-    timezone: when.timezone,
-    text: (readString(raw, ['text', 'caption', 'message', 'content', 'description']) ?? '').slice(0, 10000),
-    providers,
-    networks: [...new Set(providers.map((provider) => provider.network))],
-    media: readMedia(raw),
-    draft,
-    status,
-    tags: readTags(raw),
-    autoPublish: readAutoPublish(raw),
-    isAiGenerated: readAiGenerated(raw),
-  }
+  return applyPublicationClock(
+    {
+      id,
+      uuid: readString(raw, ['uuid']),
+      dateTime: when.iso,
+      timezone: when.timezone,
+      text: (readString(raw, ['text', 'caption', 'message', 'content', 'description']) ?? '').slice(0, 10000),
+      providers,
+      networks: [...new Set(providers.map((provider) => provider.network))],
+      media: readMedia(raw),
+      draft,
+      status,
+      tags: readTags(raw),
+      autoPublish: readAutoPublish(raw),
+      isAiGenerated: readAiGenerated(raw),
+      publicationBlocked: readPublicationBlocked(raw),
+    },
+    now,
+  )
 }
 
 function readDate(raw: Record<string, unknown>): { iso: string; timezone: string } | null {
@@ -449,6 +478,7 @@ function labelPostType(value: string): string {
 
 const SCHEDULED_STATUS = /^(PENDING|SCHEDULED|QUEUED|PROGRAMMED|PLANNED|GEPLANT|EINGEPLANT)$/
 const PUBLISHED_STATUS = /^(PUBLISHED|SENT|POSTED|LIVE|VEROEFFENTLICHT|VERÖFFENTLICHT)$/
+const BLOCKED_PUBLICATION_STATUS = /^(ERROR|FAILED|PUBLISHING)$/
 const IN_FLIGHT_STATUS =
   /^(PENDING|SCHEDULED|QUEUED|PROGRAMMED|PLANNED|GEPLANT|EINGEPLANT|PUBLISHING|AWAITING_CONFIRMATION|AWAITING_PUBLICATION|ERROR|FAILED|DRAFT|ENTWURF)$/
 
@@ -486,36 +516,30 @@ function readStatus(raw: Record<string, unknown>): { draft: boolean; status: Met
 }
 
 function postIsFullyPublished(raw: Record<string, unknown>): boolean {
-  const autoPublish = readAutoPublish(raw)
   const providers = Array.isArray(raw.providers) ? raw.providers.filter(isRecord) : []
   if (providers.some((provider) => providerHasPublicationSignal(provider))) {
-    return providers.every((provider) => providerIsPublished(provider, autoPublish))
+    return providers.every((provider) => providerIsPublished(provider))
   }
-  return publicationLooksLive(collectTopLevelStatusText(raw), autoPublish, hasPublicUrl(raw))
+  return publicationLooksLive(collectTopLevelStatusText(raw))
 }
 
 function providerHasPublicationSignal(provider: Record<string, unknown>): boolean {
   return collectProviderStatusText(provider).length > 0
 }
 
-function providerIsPublished(provider: Record<string, unknown>, autoPublish: boolean | null): boolean {
-  return publicationLooksLive(collectProviderStatusText(provider), autoPublish, hasPublicUrl(provider))
+function providerIsPublished(provider: Record<string, unknown>): boolean {
+  return publicationLooksLive(collectProviderStatusText(provider))
 }
 
-function publicationLooksLive(joined: string, autoPublish: boolean | null, publicUrl: boolean): boolean {
+function publicationLooksLive(joined: string): boolean {
   const tokens = statusTokens(joined)
   if (tokens.length === 0) return false
   if (tokens.some((token) => IN_FLIGHT_STATUS.test(token))) return false
-  if (!tokens.some((token) => PUBLISHED_STATUS.test(token))) return false
-  // Ohne autoPublish setzt Metricool PUBLISHED schon bei der Handy-Bestätigung.
-  // Erst der öffentliche Link heißt: der Beitrag ist wirklich live.
-  if (autoPublish === false && !publicUrl) return false
-  return true
+  return tokens.some((token) => PUBLISHED_STATUS.test(token))
 }
 
-function hasPublicUrl(source: Record<string, unknown>): boolean {
-  const value = source.publicUrl ?? source.public_url
-  return typeof value === 'string' && value.trim().length > 0
+function readPublicationBlocked(raw: Record<string, unknown>): boolean {
+  return statusTokens(collectStatusText(raw)).some((token) => BLOCKED_PUBLICATION_STATUS.test(token))
 }
 
 function collectTopLevelStatusText(raw: Record<string, unknown>): string {

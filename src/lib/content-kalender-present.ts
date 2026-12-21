@@ -9,6 +9,7 @@ import {
   viennaMondayKey,
   type MetricoolPost,
   type MetricoolPostStatus,
+  type PublicationClockPost,
 } from '@/lib/metricool-model'
 import type { CalendarAnsicht, ContentApproval } from '@/lib/content-kalender-types'
 
@@ -36,26 +37,27 @@ export type PostCardPresentation = {
 }
 
 /** Entwurf und „Zur Freigabe“ brauchen eine Kundenentscheidung. Eingeplante und veröffentlichte Beiträge nicht. */
-export function postNeedsClientApproval(post: Pick<MetricoolPost, 'draft' | 'status'>): boolean {
-  if (isPublishedPost(post)) return false
+export function postNeedsClientApproval(post: PublicationClockPost, now: Date = new Date()): boolean {
+  if (isPublishedPost(post, now)) return false
   return post.draft || post.status === 'Zur Freigabe' || post.status === 'Entwurf'
 }
 
 /** Beiträge, die noch bevorstehen: geplant, Entwurf oder zur Freigabe. */
-export function upcomingPosts(posts: MetricoolPost[]): MetricoolPost[] {
-  return posts.filter((post) => !isPublishedPost(post))
+export function upcomingPosts(posts: MetricoolPost[], now: Date = new Date()): MetricoolPost[] {
+  return posts.filter((post) => !isPublishedPost(post, now))
 }
 
-export function dayHasUpcomingPosts(posts: MetricoolPost[]): boolean {
-  return posts.some((post) => !isPublishedPost(post))
+export function dayHasUpcomingPosts(posts: MetricoolPost[], now: Date = new Date()): boolean {
+  return posts.some((post) => !isPublishedPost(post, now))
 }
 
 export function approvalGroup(
   approval: ContentApproval | undefined,
-  post?: Pick<MetricoolPost, 'draft' | 'status'>,
+  post?: PublicationClockPost,
+  now: Date = new Date(),
 ): Exclude<ApprovalFilter, 'alle'> {
   // Metricool-Status PENDING/PUBLISHED ist schon eingeplant bzw. live und zählt als freigegeben.
-  if (post && !postNeedsClientApproval(post)) return 'approved'
+  if (post && !postNeedsClientApproval(post, now)) return 'approved'
   if (approval?.status === 'approved') return 'approved'
   if (approval?.status === 'changes_requested' || approval?.status === 'rejected') return 'changes'
   return 'needs'
@@ -74,23 +76,25 @@ const PUBLISHED_CARD: PostCardPresentation = {
   kind: 'published',
   label: 'Veröffentlicht',
   short: 'Veröff.',
-  bar: 'border-l-white/18',
-  dot: 'bg-white/30',
-  pill: 'border border-white/10 bg-white/[0.03] text-white/50',
+  bar: 'border-l-white/10',
+  dot: 'bg-white/25',
+  pill: 'border border-transparent bg-[#3f3e38] text-[#d8d6cc]',
   published: true,
 }
 
 export function postCardPresentation(
   approval: ContentApproval | undefined,
-  post: Pick<MetricoolPost, 'draft' | 'status'>,
+  post: PublicationClockPost,
+  now: Date = new Date(),
 ): PostCardPresentation {
-  if (isPublishedPost(post)) return PUBLISHED_CARD
-  return { ...reviewPresentation(approval, post), published: false }
+  if (isPublishedPost(post, now)) return PUBLISHED_CARD
+  return { ...reviewPresentation(approval, post, now), published: false }
 }
 
 export function reviewPresentation(
   approval: ContentApproval | undefined,
-  post?: Pick<MetricoolPost, 'draft' | 'status'>,
+  post?: PublicationClockPost,
+  now: Date = new Date(),
 ): {
   kind: ReviewKind
   label: string
@@ -99,7 +103,7 @@ export function reviewPresentation(
   dot: string
   pill: string
 } {
-  if (post && isPublishedPost(post)) {
+  if (post && isPublishedPost(post, now)) {
     return {
       kind: 'published',
       label: PUBLISHED_CARD.label,
@@ -109,7 +113,7 @@ export function reviewPresentation(
       pill: PUBLISHED_CARD.pill,
     }
   }
-  if (post && !postNeedsClientApproval(post)) return APPROVED_REVIEW
+  if (post && !postNeedsClientApproval(post, now)) return APPROVED_REVIEW
   if (approval?.status === 'approved') return APPROVED_REVIEW
   if (approval?.status === 'rejected') {
     return {
@@ -210,8 +214,8 @@ export function channelsIn(posts: MetricoolPost[]): string[] {
   return [...known, ...rest]
 }
 
-export function statusesIn(posts: MetricoolPost[]): MetricoolPostStatus[] {
-  const present = new Set(posts.map((post) => post.status))
+export function statusesIn(posts: MetricoolPost[], now: Date = new Date()): MetricoolPostStatus[] {
+  const present = new Set(posts.map((post) => (isPublishedPost(post, now) ? 'Veröffentlicht' : post.status)))
   return STATUS_ORDER.filter((status) => present.has(status))
 }
 
@@ -221,17 +225,25 @@ export function filterPosts(
   status: MetricoolPostStatus | 'alle',
   approval: ApprovalFilter = 'alle',
   approvals: Record<string, ContentApproval> = {},
+  now: Date = new Date(),
 ): MetricoolPost[] {
   return posts.filter((post) => {
     if (channel !== 'alle' && !post.networks.includes(channel)) return false
-    if (status !== 'alle' && post.status !== status) return false
-    if (approval !== 'alle' && approvalGroup(approvals[postApprovalKey(post)], post) !== approval) return false
+    const liveStatus = isPublishedPost(post, now) ? 'Veröffentlicht' : post.status
+    if (status !== 'alle' && liveStatus !== status) return false
+    if (approval !== 'alle' && approvalGroup(approvals[postApprovalKey(post)], post, now) !== approval) return false
     return true
   })
 }
 
-export function weekMetricLabel(posts: MetricoolPost[], ansicht: CalendarAnsicht, week: string | null, month: string): string {
-  const open = upcomingPosts(posts)
+export function weekMetricLabel(
+  posts: MetricoolPost[],
+  ansicht: CalendarAnsicht,
+  week: string | null,
+  month: string,
+  now: Date = new Date(),
+): string {
+  const open = upcomingPosts(posts, now)
   if (ansicht === 'woche') {
     const monday = week ?? viennaMondayKey()
     const current = monday === viennaMondayKey()

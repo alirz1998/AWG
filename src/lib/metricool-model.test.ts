@@ -1,17 +1,25 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { normalizeMetricoolPosts } from '@/lib/metricool-model'
+import { isPublishedPost, normalizeMetricoolPosts } from '@/lib/metricool-model'
 
-function post(raw: Record<string, unknown>) {
-  const posts = normalizeMetricoolPosts([
-    {
-      id: '1',
-      publicationDate: { dateTime: '2026-12-21T10:00:00', timezone: 'Europe/Vienna' },
-      text: 'Ein guter Abend',
-      providers: [{ network: 'instagram' }],
-      ...raw,
-    },
-  ])
+/** 09:00 in Wien, vor dem Standard-Termin 10:00. */
+const BEFORE_POST = new Date('2026-12-21T08:00:00.000Z')
+/** 13:25 in Wien, nach dem Standard-Termin 10:00. */
+const AFTER_POST = new Date('2026-12-21T12:25:00.000Z')
+
+function post(raw: Record<string, unknown>, now: Date = BEFORE_POST) {
+  const posts = normalizeMetricoolPosts(
+    [
+      {
+        id: '1',
+        publicationDate: { dateTime: '2026-12-21T10:00:00', timezone: 'Europe/Vienna' },
+        text: 'Ein guter Abend',
+        providers: [{ network: 'instagram' }],
+        ...raw,
+      },
+    ],
+    now,
+  )
   assert.equal(posts.length, 1)
   return posts[0]
 }
@@ -49,13 +57,14 @@ describe('normalizeMetricoolPosts status', () => {
     assert.equal(mixed.status, 'Geplant')
   })
 
-  it('does not treat a manual PUBLISHED ping without a public link as live', () => {
-    const waiting = post({
+  it('treats a manual PUBLISHED post without a public link as live', () => {
+    const live = post({
       draft: false,
       autoPublish: false,
       providers: [{ network: 'instagram', status: 'PUBLISHED', detailedStatus: 'SENT' }],
     })
-    assert.equal(waiting.status, 'Geplant')
+    assert.equal(live.status, 'Veröffentlicht')
+    assert.equal(isPublishedPost(live, BEFORE_POST), true)
   })
 
   it('treats a manual post as published once Metricool returns a public link', () => {
@@ -74,6 +83,52 @@ describe('normalizeMetricoolPosts status', () => {
     assert.equal(live.status, 'Veröffentlicht')
   })
 
+  it('marks past scheduled auto and manual posts as published', () => {
+    const auto = post(
+      { draft: false, autoPublish: true, providers: [{ network: 'instagram', status: 'PENDING' }] },
+      AFTER_POST,
+    )
+    const manual = post(
+      { draft: false, autoPublish: false, providers: [{ network: 'instagram', status: 'PENDING' }] },
+      AFTER_POST,
+    )
+    assert.equal(auto.status, 'Veröffentlicht')
+    assert.equal(manual.status, 'Veröffentlicht')
+    assert.equal(isPublishedPost(auto, AFTER_POST), true)
+    assert.equal(isPublishedPost(manual, AFTER_POST), true)
+  })
+
+  it('keeps future scheduled posts upcoming', () => {
+    const auto = post(
+      { draft: false, autoPublish: true, providers: [{ network: 'instagram', status: 'PENDING' }] },
+      BEFORE_POST,
+    )
+    const manual = post(
+      { draft: false, autoPublish: false, providers: [{ network: 'instagram', status: 'PENDING' }] },
+      BEFORE_POST,
+    )
+    assert.equal(auto.status, 'Geplant')
+    assert.equal(manual.status, 'Geplant')
+    assert.equal(isPublishedPost(auto, BEFORE_POST), false)
+    assert.equal(isPublishedPost(manual, BEFORE_POST), false)
+  })
+
+  it('does not mark past drafts, review posts, or errors as published', () => {
+    const draft = post({ draft: true, providers: [{ network: 'instagram', status: 'PENDING' }] }, AFTER_POST)
+    const review = post({ draft: false, inReview: true }, AFTER_POST)
+    const error = post({ draft: false, providers: [{ network: 'instagram', status: 'ERROR' }] }, AFTER_POST)
+    const failed = post({ draft: false, providers: [{ network: 'instagram', status: 'FAILED' }] }, AFTER_POST)
+    assert.equal(draft.status, 'Zur Freigabe')
+    assert.equal(review.status, 'Zur Freigabe')
+    assert.equal(error.status, 'Geplant')
+    assert.equal(failed.status, 'Geplant')
+    assert.equal(isPublishedPost(draft, AFTER_POST), false)
+    assert.equal(isPublishedPost(review, AFTER_POST), false)
+    assert.equal(isPublishedPost(error, AFTER_POST), false)
+    assert.equal(isPublishedPost(failed, AFTER_POST), false)
+    assert.equal(error.publicationBlocked, true)
+  })
+
   it('keeps publishing, confirmation, and error states out of Veröffentlicht', () => {
     assert.equal(post({ draft: false, providers: [{ network: 'instagram', status: 'PUBLISHING' }] }).status, 'Geplant')
     assert.equal(
@@ -85,6 +140,12 @@ describe('normalizeMetricoolPosts status', () => {
       post({ draft: false, providers: [{ network: 'instagram', detailedStatus: 'AWAITING_PUBLICATION' }] }).status,
       'Geplant',
     )
+  })
+
+  it('does not treat a past publishing post as live', () => {
+    const publishing = post({ draft: false, providers: [{ network: 'instagram', status: 'PUBLISHING' }] }, AFTER_POST)
+    assert.equal(publishing.status, 'Geplant')
+    assert.equal(isPublishedPost(publishing, AFTER_POST), false)
   })
 
   it('keeps real review statuses awaiting approval', () => {
