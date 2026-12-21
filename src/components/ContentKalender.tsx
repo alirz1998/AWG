@@ -10,6 +10,7 @@ import {
   formatMonthLabel,
   formatViennaTime,
   formatWeekRange,
+  isPublishedPost,
   isVideoUrl,
   networkMeta,
   previewImage,
@@ -37,7 +38,9 @@ import {
   autoCardLabel,
   channelLabel,
   channelsIn,
+  dayHasUpcomingPosts,
   filterPosts,
+  postCardPresentation,
   postFormat,
   postNeedsClientApproval,
   publishText,
@@ -798,7 +801,8 @@ function PostList({
 }) {
   const today = viennaTodayKey()
   const days = [...postsByDay.keys()]
-  const focus = days.includes(today) ? today : (days.find((day) => day > today) ?? null)
+  const upcomingDays = days.filter((day) => dayHasUpcomingPosts(postsByDay.get(day) ?? []))
+  const focus = upcomingDays.includes(today) ? today : (upcomingDays.find((day) => day > today) ?? null)
 
   return (
     <div className="space-y-6">
@@ -840,7 +844,8 @@ function VisualCard({
 }) {
   const { approvals } = useApprovals()
   const approval = approvals[postApprovalKey(post)]
-  const review = reviewPresentation(approval, post)
+  const review = postCardPresentation(approval, post)
+  const published = review.published
   const format = postFormat(post)
   const time = formatViennaTime(post.dateTime)
   const caption = post.text.trim()
@@ -855,6 +860,8 @@ function VisualCard({
   ]
     .filter(Boolean)
     .join(', ')
+  const timeClass = published ? 'text-white/45' : 'text-white/80'
+  const captionClass = published ? 'text-white/40' : 'text-white/60'
 
   if (density === 'month') {
     return (
@@ -862,20 +869,24 @@ function VisualCard({
         type="button"
         onClick={() => onOpen(post)}
         aria-label={label}
-        className={`flex w-full min-w-0 flex-col overflow-hidden rounded-lg border-l-2 bg-black/25 text-left transition hover:brightness-110 active:scale-[0.99] sm:flex-row sm:items-center sm:gap-1 sm:p-1 ${review.bar}`}
+        className={`flex w-full min-w-0 flex-col overflow-hidden rounded-lg border-l-2 text-left transition hover:brightness-110 active:scale-[0.99] sm:flex-row sm:items-center sm:gap-1 sm:p-1 ${
+          published ? 'bg-black/10' : 'bg-black/25'
+        } ${review.bar}`}
       >
-        <Thumb post={post} ratio="square" className="mx-auto w-11 shrink-0 sm:mx-0 sm:w-12" />
+        <Thumb post={post} ratio="square" muted={published} className="mx-auto w-11 shrink-0 sm:mx-0 sm:w-12" />
         <span className="min-w-0 flex-1 px-1 py-0.5 sm:px-0">
-          <span className="flex items-center gap-1 text-[9px] text-white/80 sm:text-[10px]">
+          <span className={`flex items-center gap-1 text-[9px] sm:text-[10px] ${timeClass}`}>
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${review.dot}`} aria-hidden="true" />
             <span className="truncate">{time}</span>
-            <ChannelMarks post={post} limit={1} />
+            <ChannelMarks post={post} limit={1} muted={published} />
           </span>
           <span className="mt-0.5 flex flex-wrap items-center gap-1">
             <ReviewChip review={review} compact />
             <QuietMarks auto={auto} ai={post.isAiGenerated === true} />
           </span>
-          {caption ? <span className="mt-0.5 hidden text-[10px] leading-tight text-white/60 sm:line-clamp-2">{caption}</span> : null}
+          {caption ? (
+            <span className={`mt-0.5 hidden text-[10px] leading-tight sm:line-clamp-2 ${captionClass}`}>{caption}</span>
+          ) : null}
         </span>
       </button>
     )
@@ -887,19 +898,25 @@ function VisualCard({
         type="button"
         onClick={() => onOpen(post)}
         aria-label={label}
-        className={`flex w-full min-w-0 flex-col overflow-hidden rounded-xl border-l-2 bg-black/25 text-left transition hover:brightness-110 active:scale-[0.99] ${review.bar}`}
+        className={`flex w-full min-w-0 flex-col overflow-hidden rounded-xl border-l-2 text-left transition hover:brightness-110 active:scale-[0.99] ${
+          published ? 'bg-black/10' : 'bg-black/25'
+        } ${review.bar}`}
       >
-        <Thumb post={post} ratio="portrait" />
-        <span className="flex flex-wrap items-center gap-1 px-1.5 pt-1 text-[11px] text-white/85">
+        <Thumb post={post} ratio="portrait" muted={published} />
+        <span className={`flex flex-wrap items-center gap-1 px-1.5 pt-1 text-[11px] ${published ? 'text-white/45' : 'text-white/85'}`}>
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${review.dot}`} aria-hidden="true" />
           <span>{time}</span>
-          <ChannelMarks post={post} />
+          <ChannelMarks post={post} muted={published} />
           <QuietMarks auto={auto} ai={post.isAiGenerated === true} />
         </span>
         <span className="px-1.5 pt-1">
           <ReviewChip review={review} />
         </span>
-        {caption ? <span className="line-clamp-2 px-1.5 pb-1.5 pt-0.5 text-[11px] leading-snug text-white/70">{caption}</span> : null}
+        {caption ? (
+          <span className={`line-clamp-2 px-1.5 pb-1.5 pt-0.5 text-[11px] leading-snug ${published ? 'text-white/40' : 'text-white/70'}`}>
+            {caption}
+          </span>
+        ) : null}
       </button>
     )
   }
@@ -909,12 +926,14 @@ function VisualCard({
       type="button"
       onClick={() => onOpen(post)}
       aria-label={label}
-      className={`flex w-full gap-3 rounded-2xl border-l-2 bg-[var(--card)] p-2.5 text-left transition hover:brightness-110 active:scale-[0.99] ${review.bar}`}
+      className={`flex w-full gap-3 rounded-2xl border-l-2 p-2.5 text-left transition hover:brightness-110 active:scale-[0.99] ${
+        published ? 'bg-[var(--card)]/70' : 'bg-[var(--card)]'
+      } ${review.bar}`}
     >
-      <Thumb post={post} ratio="portrait" className="w-[4.75rem] shrink-0 rounded-xl" />
+      <Thumb post={post} ratio="portrait" muted={published} className="w-[4.75rem] shrink-0 rounded-xl" />
       <span className="min-w-0 flex-1 py-0.5">
         <span className="flex items-start justify-between gap-2">
-          <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+          <span className={`flex min-w-0 flex-wrap items-center gap-2 text-sm ${published ? 'text-white/55' : ''}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${review.dot}`} aria-hidden="true" />
             {time} Uhr
             <QuietMarks auto={auto} ai={post.isAiGenerated === true} />
@@ -922,9 +941,11 @@ function VisualCard({
           <ReviewChip review={review} />
         </span>
         <span className="mt-1.5 flex">
-          <ChannelMarks post={post} />
+          <ChannelMarks post={post} muted={published} />
         </span>
-        {caption ? <span className="mt-1 line-clamp-2 text-sm leading-snug text-white/75">{caption}</span> : null}
+        {caption ? (
+          <span className={`mt-1 line-clamp-2 text-sm leading-snug ${published ? 'text-white/45' : 'text-white/75'}`}>{caption}</span>
+        ) : null}
       </span>
     </button>
   )
@@ -934,12 +955,13 @@ function ReviewChip({
   review,
   compact = false,
 }: {
-  review: ReturnType<typeof reviewPresentation>
+  review: ReturnType<typeof postCardPresentation>
   compact?: boolean
 }) {
+  const marked = review.kind === 'approved' || review.kind === 'published'
   return (
     <span className={`inline-flex max-w-full shrink-0 items-center gap-1 truncate rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-tight ${review.pill}`}>
-      {review.kind === 'approved' ? <span aria-hidden="true">✓</span> : null}
+      {marked ? <span aria-hidden="true">✓</span> : null}
       <span className="truncate">{compact ? review.short : review.label}</span>
     </span>
   )
@@ -959,16 +981,19 @@ function Thumb({
   post,
   ratio,
   className,
+  muted = false,
 }: {
   post: MetricoolPost
   ratio: 'square' | 'portrait'
   className?: string
+  muted?: boolean
 }) {
   const image = previewImage(post.media)
   const video = post.media.find((url) => isVideoUrl(url))
   const format = postFormat(post)
   const [failed, setFailed] = useState(false)
   const ratioClass = ratio === 'portrait' ? 'aspect-[4/5]' : 'aspect-square'
+  const mediaClass = muted ? 'max-h-full max-w-full object-contain opacity-55 grayscale' : 'max-h-full max-w-full object-contain'
 
   return (
     <span className={`relative flex items-center justify-center overflow-hidden bg-[#3a3830] ${ratioClass} ${className ?? ''}`}>
@@ -979,7 +1004,7 @@ function Thumb({
           src={image}
           alt=""
           referrerPolicy="no-referrer"
-          className="max-h-full max-w-full object-contain"
+          className={mediaClass}
           onError={() => setFailed(true)}
         />
       ) : video && !failed ? (
@@ -988,22 +1013,26 @@ function Thumb({
           playsInline
           preload="metadata"
           src={video}
-          className="max-h-full max-w-full object-contain"
+          className={mediaClass}
           onError={() => setFailed(true)}
         />
       ) : (
-        <span className="flex h-full w-full items-center justify-center text-white/35">
+        <span className={`flex h-full w-full items-center justify-center ${muted ? 'text-white/20' : 'text-white/35'}`}>
           {ratio === 'portrait' ? <FormatGlyph id={format.id} large /> : null}
         </span>
       )}
-      <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-md bg-black/55 text-white shadow-sm">
+      <span
+        className={`absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-md shadow-sm ${
+          muted ? 'bg-black/40 text-white/55' : 'bg-black/55 text-white'
+        }`}
+      >
         <FormatGlyph id={format.id} />
       </span>
     </span>
   )
 }
 
-function ChannelMarks({ post, limit = 2 }: { post: MetricoolPost; limit?: number }) {
+function ChannelMarks({ post, limit = 2, muted = false }: { post: MetricoolPost; limit?: number; muted?: boolean }) {
   const unique = [...new Set(post.networks)]
   const networks = unique.slice(0, limit)
   const extra = unique.length - networks.length
@@ -1016,13 +1045,15 @@ function ChannelMarks({ post, limit = 2 }: { post: MetricoolPost; limit?: number
           <span
             key={network}
             title={meta.label}
-            className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-white/10 px-1 text-[8px] font-medium tracking-tight text-white/80"
+            className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[8px] font-medium tracking-tight ${
+              muted ? 'bg-white/5 text-white/45' : 'bg-white/10 text-white/80'
+            }`}
           >
             {meta.short}
           </span>
         )
       })}
-      {extra > 0 ? <span className="text-[9px] text-white/50">+{extra}</span> : null}
+      {extra > 0 ? <span className={`text-[9px] ${muted ? 'text-white/30' : 'text-white/50'}`}>+{extra}</span> : null}
     </span>
   )
 }
@@ -1168,6 +1199,7 @@ function PostDetail({ post, onBack }: { post: MetricoolPost; onBack: (() => void
       <PostMedia post={post} image={image} video={video ?? null} />
       <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed">{post.text.trim() || 'Ohne Text'}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
+        {isPublishedPost(post) ? <MetaPill tone="off">✓ Veröffentlicht</MetaPill> : <MetaPill>{post.status}</MetaPill>}
         <MetaPill>{publishText(post)}</MetaPill>
         <MetaPill tone={ai.tone}>{ai.text}</MetaPill>
         {post.networks.map((network) => (

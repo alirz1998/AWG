@@ -16,7 +16,7 @@ export const NETWORK_ORDER = [
 
 export type KnownNetwork = (typeof NETWORK_ORDER)[number]
 
-export type MetricoolPostStatus = 'Geplant' | 'Entwurf' | 'Zur Freigabe'
+export type MetricoolPostStatus = 'Geplant' | 'Entwurf' | 'Zur Freigabe' | 'Veröffentlicht'
 
 export type MetricoolProvider = {
   network: string
@@ -39,6 +39,11 @@ export type MetricoolPost = {
   autoPublish: boolean | null
   /** true, sobald ein Kanal KI meldet; false bei explizitem false; sonst null. */
   isAiGenerated: boolean | null
+}
+
+/** Bereits live: Metricool PUBLISHED mit öffentlichem Link, nicht nur eingeplant. */
+export function isPublishedPost(post: Pick<MetricoolPost, 'status'>): boolean {
+  return post.status === 'Veröffentlicht'
 }
 
 /** Stabiler Schlüssel für die Kundenfreigabe: Metricool-uuid, sonst die Post-ID. */
@@ -443,7 +448,9 @@ function labelPostType(value: string): string {
 }
 
 const SCHEDULED_STATUS = /^(PENDING|SCHEDULED|QUEUED|PROGRAMMED|PLANNED|GEPLANT|EINGEPLANT)$/
-const PUBLISHED_STATUS = /^(PUBLISHED|PUBLISHING|SENT|POSTED|LIVE|VEROEFFENTLICHT|VERÖFFENTLICHT)$/
+const PUBLISHED_STATUS = /^(PUBLISHED|SENT|POSTED|LIVE|VEROEFFENTLICHT|VERÖFFENTLICHT)$/
+const IN_FLIGHT_STATUS =
+  /^(PENDING|SCHEDULED|QUEUED|PROGRAMMED|PLANNED|GEPLANT|EINGEPLANT|PUBLISHING|AWAITING_CONFIRMATION|AWAITING_PUBLICATION|ERROR|FAILED|DRAFT|ENTWURF)$/
 
 function readStatus(raw: Record<string, unknown>): { draft: boolean; status: MetricoolPostStatus } {
   const joined = collectStatusText(raw)
@@ -460,7 +467,13 @@ function readStatus(raw: Record<string, unknown>): { draft: boolean; status: Met
     )
   const published = tokens.some((token) => PUBLISHED_STATUS.test(token))
   const scheduled = tokens.some((token) => SCHEDULED_STATUS.test(token))
-  if ((published || scheduled) && !draftFlag && !approvalSignal) {
+  const inFlight = tokens.some(
+    (token) => token === 'PUBLISHING' || token === 'AWAITING_CONFIRMATION' || token === 'AWAITING_PUBLICATION',
+  )
+  if (postIsFullyPublished(raw) && !draftFlag && !approvalSignal) {
+    return { draft: false, status: 'Veröffentlicht' }
+  }
+  if ((published || scheduled || inFlight) && !draftFlag && !approvalSignal) {
     return { draft: false, status: 'Geplant' }
   }
   const reviewText =
@@ -470,6 +483,56 @@ function readStatus(raw: Record<string, unknown>): { draft: boolean; status: Met
   if (reviewFlag) return { draft: draftFlag || draftText, status: 'Zur Freigabe' }
   if (draftText) return { draft: true, status: 'Entwurf' }
   return { draft: false, status: 'Geplant' }
+}
+
+function postIsFullyPublished(raw: Record<string, unknown>): boolean {
+  const autoPublish = readAutoPublish(raw)
+  const providers = Array.isArray(raw.providers) ? raw.providers.filter(isRecord) : []
+  if (providers.some((provider) => providerHasPublicationSignal(provider))) {
+    return providers.every((provider) => providerIsPublished(provider, autoPublish))
+  }
+  return publicationLooksLive(collectTopLevelStatusText(raw), autoPublish, hasPublicUrl(raw))
+}
+
+function providerHasPublicationSignal(provider: Record<string, unknown>): boolean {
+  return collectProviderStatusText(provider).length > 0
+}
+
+function providerIsPublished(provider: Record<string, unknown>, autoPublish: boolean | null): boolean {
+  return publicationLooksLive(collectProviderStatusText(provider), autoPublish, hasPublicUrl(provider))
+}
+
+function publicationLooksLive(joined: string, autoPublish: boolean | null, publicUrl: boolean): boolean {
+  const tokens = statusTokens(joined)
+  if (tokens.length === 0) return false
+  if (tokens.some((token) => IN_FLIGHT_STATUS.test(token))) return false
+  if (!tokens.some((token) => PUBLISHED_STATUS.test(token))) return false
+  // Ohne autoPublish setzt Metricool PUBLISHED schon bei der Handy-Bestätigung.
+  // Erst der öffentliche Link heißt: der Beitrag ist wirklich live.
+  if (autoPublish === false && !publicUrl) return false
+  return true
+}
+
+function hasPublicUrl(source: Record<string, unknown>): boolean {
+  const value = source.publicUrl ?? source.public_url
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+function collectTopLevelStatusText(raw: Record<string, unknown>): string {
+  const chunks: string[] = []
+  for (const key of ['status', 'state', 'approvalStatus', 'reviewStatus', 'publicationStatus', 'detailedStatus']) {
+    pushStatusChunk(chunks, raw[key], 0)
+  }
+  return chunks.join(' ')
+}
+
+function collectProviderStatusText(provider: Record<string, unknown>): string {
+  const chunks: string[] = []
+  pushStatusChunk(chunks, provider.status, 0)
+  pushStatusChunk(chunks, provider.detailedStatus, 0)
+  pushStatusChunk(chunks, provider.state, 0)
+  pushStatusChunk(chunks, provider.publicationStatus, 0)
+  return chunks.join(' ')
 }
 
 function statusTokens(joined: string): string[] {

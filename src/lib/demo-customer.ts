@@ -371,6 +371,7 @@ export function getDemoCalendarPosts(month: string): MetricoolPost[] {
     const dateTime = wallTimeToUtcIso(local, 'Europe/Vienna')
     if (!dateTime) return []
     const id = `${item.id}-${month}`
+    const published = item.status === 'Geplant' && dateTime < new Date().toISOString()
     return [
       {
         id,
@@ -382,7 +383,7 @@ export function getDemoCalendarPosts(month: string): MetricoolPost[] {
         networks: [...new Set(item.providers.map((provider) => provider.network))],
         media: item.media ?? [],
         draft: item.draft,
-        status: item.status,
+        status: published ? 'Veröffentlicht' : item.status,
         tags: ['Demo'],
         autoPublish: item.autoPublish,
         isAiGenerated: item.isAiGenerated,
