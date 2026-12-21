@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import AwgLogo from '@/components/AwgLogo'
 import LogoutButton from '@/components/LogoutButton'
+import NotificationBell from '@/components/NotificationBell'
 import {
   BriefcaseIcon,
   CalendarIcon,
@@ -119,6 +120,7 @@ export function AppHeader({
             </span>
           ) : null}
           {switcher}
+          {shell.staff && (shell.staffRole === 'awg_admin' || shell.staffRole === 'awg_team') ? <NotificationBell /> : null}
           {shell.kind !== 'guest' ? (
             <div className="hidden lg:block">
               <LogoutButton />
