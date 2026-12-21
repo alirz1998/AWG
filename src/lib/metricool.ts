@@ -15,6 +15,7 @@ import { revalidateTag } from 'next/cache'
 import { metricoolBrandFetchAllowed } from '@/lib/metricool-client-brands'
 import { rateLimit } from '@/lib/rate-limit'
 import {
+  applyPublicationClockToAll,
   isBlogId,
   normalizeMetricoolBrands,
   normalizeMetricoolPosts,
@@ -160,7 +161,7 @@ export async function getMetricoolScheduledPosts(
   if (!loaded.ok) {
     return {
       configured: true,
-      posts: loaded.stale ?? [],
+      posts: applyPublicationClockToAll(loaded.stale ?? []),
       fromCache: loaded.stale !== undefined,
       refreshLimited: loaded.refreshLimited,
       quotaLimited: loaded.quotaLimited,
@@ -170,7 +171,7 @@ export async function getMetricoolScheduledPosts(
 
   return {
     configured: true,
-    posts: loaded.value,
+    posts: applyPublicationClockToAll(loaded.value),
     fromCache: loaded.fromCache,
     refreshLimited: loaded.refreshLimited,
     quotaLimited: false,

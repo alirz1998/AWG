@@ -10,6 +10,7 @@ import {
   formatMonthLabel,
   formatViennaTime,
   formatWeekRange,
+  applyPublicationClockToAll,
   isPublishedPost,
   isVideoUrl,
   networkMeta,
@@ -117,6 +118,25 @@ export default function ContentKalender({
     setApprovals(initialApprovals(payload))
   }
   const closeDrawer = useCallback(() => setDrawer(null), [])
+  const [nowMs, setNowMs] = useState<number | null>(null)
+  useEffect(() => {
+    const tick = () => setNowMs(Date.now())
+    tick()
+    const timer = window.setInterval(tick, 15_000)
+    function onVisible() {
+      if (document.visibilityState === 'visible') tick()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
+  const clockNow = useMemo(() => (nowMs == null ? new Date(0) : new Date(nowMs)), [nowMs])
+  const livePosts = useMemo(
+    () => (nowMs == null ? payload.posts : applyPublicationClockToAll(payload.posts, clockNow)),
+    [payload.posts, nowMs, clockNow],
+  )
   const saveApproval = useCallback(
     async (input: SaveInput): Promise<SaveResult> => {
       if (payload.demo) {
@@ -163,19 +183,19 @@ export default function ContentKalender({
   )
   const hint = hinweis && HINTS[hinweis] ? HINTS[hinweis] : null
   const showToolbar = payload.schemaReady && payload.linked && payload.configured && Boolean(payload.selectedCompanyId)
-  const channels = useMemo(() => channelsIn(payload.posts), [payload.posts])
-  const statuses = useMemo(() => statusesIn(payload.posts), [payload.posts])
+  const channels = useMemo(() => channelsIn(livePosts), [livePosts])
+  const statuses = useMemo(() => statusesIn(livePosts, clockNow), [livePosts, clockNow])
   const activeChannel = channel !== 'alle' && channels.includes(channel) ? channel : 'alle'
   const activeStatus = status !== 'alle' && statuses.includes(status) ? status : 'alle'
   const filtered = useMemo(
-    () => filterPosts(payload.posts, activeChannel, activeStatus, approvalFilter, approvals),
-    [payload.posts, activeChannel, activeStatus, approvalFilter, approvals],
+    () => filterPosts(livePosts, activeChannel, activeStatus, approvalFilter, approvals, clockNow),
+    [livePosts, activeChannel, activeStatus, approvalFilter, approvals, clockNow],
   )
   const postsByDay = groupByDay(filtered)
   const filtersActive = activeChannel !== 'alle' || activeStatus !== 'alle' || approvalFilter !== 'alle'
   const adminPicker = payload.isStaff && !payload.preview && payload.companies.length > 0
   const clientPicker = !payload.isStaff && payload.companies.length > 1
-  const metric = weekMetricLabel(payload.posts, ansicht, week, payload.month)
+  const metric = weekMetricLabel(livePosts, ansicht, week, payload.month, clockNow)
 
   function href(patch: HrefPatch) {
     const nextAnsicht = patch.ansicht ?? ansicht
@@ -255,6 +275,7 @@ export default function ContentKalender({
         channel={activeChannel}
         status={activeStatus}
         approval={approvalFilter}
+        clockNow={clockNow}
         onChannel={setChannel}
         onStatus={setStatus}
         onApproval={setApprovalFilter}
@@ -266,6 +287,7 @@ export default function ContentKalender({
       {drawer ? (
         <DetailDrawer
           state={drawer}
+          clockNow={clockNow}
           onClose={closeDrawer}
           onOpenPost={(post, back) => openPost(post, back)}
           onBack={(day) => setDrawer({ kind: 'day', day: day.day, posts: day.posts })}
@@ -325,6 +347,7 @@ function CalendarBody({
   channel,
   status,
   approval,
+  clockNow,
   onChannel,
   onStatus,
   onApproval,
@@ -344,6 +367,7 @@ function CalendarBody({
   channel: string
   status: MetricoolPostStatus | 'alle'
   approval: ApprovalFilter
+  clockNow: Date
   onChannel: (value: string) => void
   onStatus: (value: MetricoolPostStatus | 'alle') => void
   onApproval: (value: ApprovalFilter) => void
@@ -438,14 +462,22 @@ function CalendarBody({
 
       {empty ? <Notice>{empty}</Notice> : null}
 
-      {!empty && ansicht === 'liste' ? <PostList postsByDay={postsByDay} onOpenPost={onOpenPost} /> : null}
+      {!empty && ansicht === 'liste' ? (
+        <PostList postsByDay={postsByDay} clockNow={clockNow} onOpenPost={onOpenPost} />
+      ) : null}
 
       {!empty && ansicht === 'woche' && week ? (
-        <WeekView week={week} postsByDay={postsByDay} onOpenPost={onOpenPost} />
+        <WeekView week={week} postsByDay={postsByDay} clockNow={clockNow} onOpenPost={onOpenPost} />
       ) : null}
 
       {!empty && ansicht === 'monat' ? (
-        <MonthGrid month={payload.month} postsByDay={postsByDay} onOpenPost={onOpenPost} onOpenDay={onOpenDay} />
+        <MonthGrid
+          month={payload.month}
+          postsByDay={postsByDay}
+          clockNow={clockNow}
+          onOpenPost={onOpenPost}
+          onOpenDay={onOpenDay}
+        />
       ) : null}
     </div>
   )
@@ -639,10 +671,12 @@ function AnsichtLink({ href, current, children }: { href: string; current: boole
 function WeekView({
   week,
   postsByDay,
+  clockNow,
   onOpenPost,
 }: {
   week: string
   postsByDay: Map<string, MetricoolPost[]>
+  clockNow: Date
   onOpenPost: (post: MetricoolPost) => void
 }) {
   const today = viennaTodayKey()
@@ -657,6 +691,7 @@ function WeekView({
             weekday={WEEKDAYS[index]}
             today={day === today}
             posts={postsByDay.get(day) ?? []}
+            clockNow={clockNow}
             onOpenPost={onOpenPost}
           />
         ))}
@@ -674,7 +709,7 @@ function WeekView({
               <ul className="space-y-2">
                 {posts.map((post) => (
                   <li key={postKey(post)}>
-                    <VisualCard post={post} density="list" onOpen={onOpenPost} />
+                    <VisualCard post={post} density="list" clockNow={clockNow} onOpen={onOpenPost} />
                   </li>
                 ))}
               </ul>
@@ -691,12 +726,14 @@ function WeekColumn({
   weekday,
   today,
   posts,
+  clockNow,
   onOpenPost,
 }: {
   day: string
   weekday: string
   today: boolean
   posts: MetricoolPost[]
+  clockNow: Date
   onOpenPost: (post: MetricoolPost) => void
 }) {
   return (
@@ -715,7 +752,7 @@ function WeekColumn({
         <ul className="flex flex-col gap-2">
           {posts.map((post) => (
             <li key={postKey(post)}>
-              <VisualCard post={post} density="week" onOpen={onOpenPost} />
+              <VisualCard post={post} density="week" clockNow={clockNow} onOpen={onOpenPost} />
             </li>
           ))}
         </ul>
@@ -727,11 +764,13 @@ function WeekColumn({
 function MonthGrid({
   month,
   postsByDay,
+  clockNow,
   onOpenPost,
   onOpenDay,
 }: {
   month: string
   postsByDay: Map<string, MetricoolPost[]>
+  clockNow: Date
   onOpenPost: (post: MetricoolPost) => void
   onOpenDay: (day: string, posts: MetricoolPost[]) => void
 }) {
@@ -770,7 +809,7 @@ function MonthGrid({
                 <ul className="flex flex-col gap-1">
                   {visible.map((post) => (
                     <li key={postKey(post)}>
-                      <VisualCard post={post} density="month" onOpen={onOpenPost} />
+                      <VisualCard post={post} density="month" clockNow={clockNow} onOpen={onOpenPost} />
                     </li>
                   ))}
                 </ul>
@@ -794,14 +833,16 @@ function MonthGrid({
 
 function PostList({
   postsByDay,
+  clockNow,
   onOpenPost,
 }: {
   postsByDay: Map<string, MetricoolPost[]>
+  clockNow: Date
   onOpenPost: (post: MetricoolPost) => void
 }) {
   const today = viennaTodayKey()
   const days = [...postsByDay.keys()]
-  const upcomingDays = days.filter((day) => dayHasUpcomingPosts(postsByDay.get(day) ?? []))
+  const upcomingDays = days.filter((day) => dayHasUpcomingPosts(postsByDay.get(day) ?? [], clockNow))
   const focus = upcomingDays.includes(today) ? today : (upcomingDays.find((day) => day > today) ?? null)
 
   return (
@@ -822,7 +863,7 @@ function PostList({
             <ul className="space-y-2">
               {posts.map((post) => (
                 <li key={postKey(post)}>
-                  <VisualCard post={post} density="list" onOpen={onOpenPost} />
+                  <VisualCard post={post} density="list" clockNow={clockNow} onOpen={onOpenPost} />
                 </li>
               ))}
             </ul>
@@ -836,15 +877,17 @@ function PostList({
 function VisualCard({
   post,
   density,
+  clockNow,
   onOpen,
 }: {
   post: MetricoolPost
   density: 'month' | 'week' | 'list'
+  clockNow: Date
   onOpen: (post: MetricoolPost) => void
 }) {
   const { approvals } = useApprovals()
   const approval = approvals[postApprovalKey(post)]
-  const review = postCardPresentation(approval, post)
+  const review = postCardPresentation(approval, post, clockNow)
   const published = review.published
   const format = postFormat(post)
   const time = formatViennaTime(post.dateTime)
@@ -860,8 +903,8 @@ function VisualCard({
   ]
     .filter(Boolean)
     .join(', ')
-  const timeClass = published ? 'text-white/45' : 'text-white/80'
-  const captionClass = published ? 'text-white/40' : 'text-white/60'
+  const timeClass = published ? 'text-white/35' : 'text-white/80'
+  const captionClass = published ? 'text-white/30' : 'text-white/60'
 
   if (density === 'month') {
     return (
@@ -869,9 +912,11 @@ function VisualCard({
         type="button"
         onClick={() => onOpen(post)}
         aria-label={label}
-        className={`flex w-full min-w-0 flex-col overflow-hidden rounded-lg border-l-2 text-left transition hover:brightness-110 active:scale-[0.99] sm:flex-row sm:items-center sm:gap-1 sm:p-1 ${
-          published ? 'bg-black/10' : 'bg-black/25'
-        } ${review.bar}`}
+        className={`flex w-full min-w-0 flex-col overflow-hidden rounded-lg text-left transition hover:brightness-110 active:scale-[0.99] sm:flex-row sm:items-center sm:gap-1 sm:p-1 ${
+          published
+            ? 'border border-dashed border-white/12 bg-[#12110d] opacity-70'
+            : `border-l-2 bg-black/25 ${review.bar}`
+        }`}
       >
         <Thumb post={post} ratio="square" muted={published} className="mx-auto w-11 shrink-0 sm:mx-0 sm:w-12" />
         <span className="min-w-0 flex-1 px-1 py-0.5 sm:px-0">
@@ -898,12 +943,14 @@ function VisualCard({
         type="button"
         onClick={() => onOpen(post)}
         aria-label={label}
-        className={`flex w-full min-w-0 flex-col overflow-hidden rounded-xl border-l-2 text-left transition hover:brightness-110 active:scale-[0.99] ${
-          published ? 'bg-black/10' : 'bg-black/25'
-        } ${review.bar}`}
+        className={`flex w-full min-w-0 flex-col overflow-hidden rounded-xl text-left transition hover:brightness-110 active:scale-[0.99] ${
+          published
+            ? 'border border-dashed border-white/12 bg-[#12110d] opacity-70'
+            : `border-l-2 bg-black/25 ${review.bar}`
+        }`}
       >
         <Thumb post={post} ratio="portrait" muted={published} />
-        <span className={`flex flex-wrap items-center gap-1 px-1.5 pt-1 text-[11px] ${published ? 'text-white/45' : 'text-white/85'}`}>
+        <span className={`flex flex-wrap items-center gap-1 px-1.5 pt-1 text-[11px] ${published ? 'text-white/35' : 'text-white/85'}`}>
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${review.dot}`} aria-hidden="true" />
           <span>{time}</span>
           <ChannelMarks post={post} muted={published} />
@@ -913,7 +960,7 @@ function VisualCard({
           <ReviewChip review={review} />
         </span>
         {caption ? (
-          <span className={`line-clamp-2 px-1.5 pb-1.5 pt-0.5 text-[11px] leading-snug ${published ? 'text-white/40' : 'text-white/70'}`}>
+          <span className={`line-clamp-2 px-1.5 pb-1.5 pt-0.5 text-[11px] leading-snug ${published ? 'text-white/30' : 'text-white/70'}`}>
             {caption}
           </span>
         ) : null}
@@ -926,14 +973,16 @@ function VisualCard({
       type="button"
       onClick={() => onOpen(post)}
       aria-label={label}
-      className={`flex w-full gap-3 rounded-2xl border-l-2 p-2.5 text-left transition hover:brightness-110 active:scale-[0.99] ${
-        published ? 'bg-[var(--card)]/70' : 'bg-[var(--card)]'
-      } ${review.bar}`}
+      className={`flex w-full gap-3 rounded-2xl p-2.5 text-left transition hover:brightness-110 active:scale-[0.99] ${
+        published
+          ? 'border border-dashed border-white/12 bg-[#14130f] opacity-75'
+          : `border-l-2 bg-[var(--card)] ${review.bar}`
+      }`}
     >
       <Thumb post={post} ratio="portrait" muted={published} className="w-[4.75rem] shrink-0 rounded-xl" />
       <span className="min-w-0 flex-1 py-0.5">
         <span className="flex items-start justify-between gap-2">
-          <span className={`flex min-w-0 flex-wrap items-center gap-2 text-sm ${published ? 'text-white/55' : ''}`}>
+          <span className={`flex min-w-0 flex-wrap items-center gap-2 text-sm ${published ? 'text-white/40' : ''}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${review.dot}`} aria-hidden="true" />
             {time} Uhr
             <QuietMarks auto={auto} ai={post.isAiGenerated === true} />
@@ -944,7 +993,7 @@ function VisualCard({
           <ChannelMarks post={post} muted={published} />
         </span>
         {caption ? (
-          <span className={`mt-1 line-clamp-2 text-sm leading-snug ${published ? 'text-white/45' : 'text-white/75'}`}>{caption}</span>
+          <span className={`mt-1 line-clamp-2 text-sm leading-snug ${published ? 'text-white/35' : 'text-white/75'}`}>{caption}</span>
         ) : null}
       </span>
     </button>
@@ -958,9 +1007,16 @@ function ReviewChip({
   review: ReturnType<typeof postCardPresentation>
   compact?: boolean
 }) {
-  const marked = review.kind === 'approved' || review.kind === 'published'
+  const published = review.kind === 'published'
+  const marked = review.kind === 'approved'
   return (
-    <span className={`inline-flex max-w-full shrink-0 items-center gap-1 truncate rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-tight ${review.pill}`}>
+    <span
+      className={`inline-flex max-w-full shrink-0 items-center gap-1 truncate leading-tight ${
+        published
+          ? 'rounded-md px-1.5 py-0.5 text-[10px] font-semibold tracking-wide'
+          : 'rounded-full px-1.5 py-0.5 text-[10px] font-medium'
+      } ${review.pill}`}
+    >
       {marked ? <span aria-hidden="true">✓</span> : null}
       <span className="truncate">{compact ? review.short : review.label}</span>
     </span>
@@ -993,7 +1049,9 @@ function Thumb({
   const format = postFormat(post)
   const [failed, setFailed] = useState(false)
   const ratioClass = ratio === 'portrait' ? 'aspect-[4/5]' : 'aspect-square'
-  const mediaClass = muted ? 'max-h-full max-w-full object-contain opacity-55 grayscale' : 'max-h-full max-w-full object-contain'
+  const mediaClass = muted
+    ? 'max-h-full max-w-full object-contain opacity-40 grayscale'
+    : 'max-h-full max-w-full object-contain'
 
   return (
     <span className={`relative flex items-center justify-center overflow-hidden bg-[#3a3830] ${ratioClass} ${className ?? ''}`}>
@@ -1060,11 +1118,13 @@ function ChannelMarks({ post, limit = 2, muted = false }: { post: MetricoolPost;
 
 function DetailDrawer({
   state,
+  clockNow,
   onClose,
   onOpenPost,
   onBack,
 }: {
   state: DrawerState
+  clockNow: Date
   onClose: () => void
   onOpenPost: (post: MetricoolPost, back?: DayBundle) => void
   onBack: (day: DayBundle) => void
@@ -1165,6 +1225,7 @@ function DetailDrawer({
                   <VisualCard
                     post={item}
                     density="list"
+                    clockNow={clockNow}
                     onOpen={(next) => onOpenPost(next, { day: state.day, posts: state.posts })}
                   />
                 </li>
@@ -1173,6 +1234,7 @@ function DetailDrawer({
           ) : (
             <PostDetail
               post={state.post}
+              clockNow={clockNow}
               onBack={state.back ? () => onBack(state.back as DayBundle) : null}
             />
           )}
@@ -1183,23 +1245,40 @@ function DetailDrawer({
   )
 }
 
-function PostDetail({ post, onBack }: { post: MetricoolPost; onBack: (() => void) | null }) {
+function PostDetail({
+  post,
+  clockNow,
+  onBack,
+}: {
+  post: MetricoolPost
+  clockNow: Date
+  onBack: (() => void) | null
+}) {
   const format = postFormat(post)
   const image = previewImage(post.media)
   const video = post.media.find((url) => isVideoUrl(url))
   const ai = aiText(post)
   const day = viennaDateKey(post.dateTime)
+  const published = isPublishedPost(post, clockNow)
   return (
-    <div>
+    <div className={published ? 'opacity-80' : undefined}>
       {onBack ? (
         <button type="button" onClick={onBack} className="mb-3 text-sm text-white/70 underline underline-offset-2">
           ← Alle Beiträge des Tages
         </button>
       ) : null}
-      <PostMedia post={post} image={image} video={video ?? null} />
-      <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed">{post.text.trim() || 'Ohne Text'}</p>
+      <PostMedia post={post} image={image} video={video ?? null} muted={published} />
+      <p className={`mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed ${published ? 'text-white/55' : ''}`}>
+        {post.text.trim() || 'Ohne Text'}
+      </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {isPublishedPost(post) ? <MetaPill tone="off">✓ Veröffentlicht</MetaPill> : <MetaPill>{post.status}</MetaPill>}
+        {published ? (
+          <span className="inline-flex items-center rounded-md bg-[#3f3e38] px-2.5 py-1 text-[11px] font-semibold tracking-wide text-[#d8d6cc]">
+            Veröffentlicht
+          </span>
+        ) : (
+          <MetaPill>{post.status}</MetaPill>
+        )}
         <MetaPill>{publishText(post)}</MetaPill>
         <MetaPill tone={ai.tone}>{ai.text}</MetaPill>
         {post.networks.map((network) => (
@@ -1212,7 +1291,7 @@ function PostDetail({ post, onBack }: { post: MetricoolPost; onBack: (() => void
         <MetaPill>{`${formatCalendarDay(day)} · ${formatViennaTime(post.dateTime)} Uhr`}</MetaPill>
       </div>
       {post.tags.length > 0 ? <p className="mt-3 text-xs text-white/55">Tags: {post.tags.join(', ')}</p> : null}
-      <ApprovalPanel post={post} />
+      <ApprovalPanel post={post} clockNow={clockNow} />
     </div>
   )
 }
@@ -1231,11 +1310,11 @@ function MetaPill({ children, tone = 'neutral' }: { children: string; tone?: 'ne
   )
 }
 
-function ApprovalPanel({ post }: { post: MetricoolPost }) {
+function ApprovalPanel({ post, clockNow }: { post: MetricoolPost; clockNow: Date }) {
   const { approvals, demo, save } = useApprovals()
   const approval = approvals[postApprovalKey(post)]
-  const needsApproval = postNeedsClientApproval(post)
-  const review = needsApproval ? reviewPresentation(approval, post) : null
+  const needsApproval = postNeedsClientApproval(post, clockNow)
+  const review = needsApproval ? reviewPresentation(approval, post, clockNow) : null
   const approvalKey = `${post.id}:${approval?.status ?? ''}:${approval?.updatedAt ?? ''}:${approval?.comment ?? ''}`
   const [seenApproval, setSeenApproval] = useState(approvalKey)
   const [note, setNote] = useState(approval?.comment ?? '')
@@ -1386,16 +1465,18 @@ function PostMedia({
   post,
   image,
   video,
+  muted = false,
 }: {
   post: MetricoolPost
   image: string | null
   video: string | null
+  muted?: boolean
 }) {
-  if (post.media.length > 1) return <MediaGallery media={post.media} />
-  return <HeroMedia post={post} image={image} video={video} />
+  if (post.media.length > 1) return <MediaGallery media={post.media} muted={muted} />
+  return <HeroMedia post={post} image={image} video={video} muted={muted} />
 }
 
-function MediaGallery({ media }: { media: string[] }) {
+function MediaGallery({ media, muted = false }: { media: string[]; muted?: boolean }) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [index, setIndex] = useState(0)
   const count = media.length
@@ -1430,7 +1511,7 @@ function MediaGallery({ media }: { media: string[] }) {
       >
         {media.map((url, slide) => (
           <div key={`${slide}:${url}`} className="w-full min-w-0 max-w-full shrink-0 grow-0 basis-full snap-start overflow-hidden">
-            <GallerySlide url={url} />
+            <GallerySlide url={url} muted={muted} />
           </div>
         ))}
       </div>
@@ -1476,9 +1557,10 @@ function GalleryButton({
   )
 }
 
-function GallerySlide({ url }: { url: string }) {
+function GallerySlide({ url, muted = false }: { url: string; muted?: boolean }) {
   const [failed, setFailed] = useState(false)
   const frame = 'flex h-[45dvh] w-full items-center justify-center md:h-[min(70vh,36rem)]'
+  const mediaClass = muted ? 'max-h-full max-w-full object-contain opacity-45 grayscale' : 'max-h-full max-w-full object-contain'
   if (failed) {
     return <div className={`${frame} bg-[#3a3830] text-white/35`} />
   }
@@ -1489,7 +1571,7 @@ function GallerySlide({ url }: { url: string }) {
           controls
           preload="metadata"
           src={url}
-          className="max-h-full max-w-full object-contain"
+          className={mediaClass}
           onError={() => setFailed(true)}
         />
       </div>
@@ -1503,16 +1585,29 @@ function GallerySlide({ url }: { url: string }) {
         alt=""
         draggable={false}
         referrerPolicy="no-referrer"
-        className="max-h-full max-w-full object-contain"
+        className={mediaClass}
         onError={() => setFailed(true)}
       />
     </div>
   )
 }
 
-function HeroMedia({ post, image, video }: { post: MetricoolPost; image: string | null; video: string | null }) {
+function HeroMedia({
+  post,
+  image,
+  video,
+  muted = false,
+}: {
+  post: MetricoolPost
+  image: string | null
+  video: string | null
+  muted?: boolean
+}) {
   const [failed, setFailed] = useState(false)
   const format = postFormat(post)
+  const mediaClass = muted
+    ? 'max-h-[45dvh] w-auto max-w-full object-contain opacity-45 grayscale md:max-h-[70vh]'
+    : 'max-h-[45dvh] w-auto max-w-full object-contain md:max-h-[70vh]'
   if (image && !failed) {
     return (
       <div className="flex max-h-[45dvh] w-full items-center justify-center overflow-hidden rounded-2xl bg-[#3a3830] md:max-h-[70vh]">
@@ -1521,7 +1616,7 @@ function HeroMedia({ post, image, video }: { post: MetricoolPost; image: string 
           src={image}
           alt=""
           referrerPolicy="no-referrer"
-          className="max-h-[45dvh] w-auto max-w-full object-contain md:max-h-[70vh]"
+          className={mediaClass}
           onError={() => setFailed(true)}
         />
       </div>
@@ -1534,7 +1629,7 @@ function HeroMedia({ post, image, video }: { post: MetricoolPost; image: string 
           controls
           preload="metadata"
           src={video}
-          className="max-h-[45dvh] w-auto max-w-full object-contain md:max-h-[70vh]"
+          className={mediaClass}
           onError={() => setFailed(true)}
         />
       </div>

@@ -387,6 +387,7 @@ export function getDemoCalendarPosts(month: string): MetricoolPost[] {
         tags: ['Demo'],
         autoPublish: item.autoPublish,
         isAiGenerated: item.isAiGenerated,
+        publicationBlocked: false,
       },
     ]
   })

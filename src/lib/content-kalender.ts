@@ -20,6 +20,7 @@ import {
   viennaMonthKey,
   weekMondayKey,
   weekMonthKeys,
+  applyPublicationClockToAll,
   type MetricoolPost,
 } from '@/lib/metricool-model'
 import {
@@ -116,7 +117,7 @@ export async function loadContentCalendar(input: {
     payload.linked = true
     payload.selectedCompanyId = viewAs.companyId
     payload.selectedCompanyName = viewAs.companyName || DEMO_COMPANY_NAME
-    payload.posts = demoPostsForRange(month, input.weekMonday ?? null)
+    payload.posts = applyPublicationClockToAll(demoPostsForRange(month, input.weekMonday ?? null))
     payload.fromCache = true
     return { unauthorized: false, payload }
   }
@@ -208,7 +209,7 @@ export async function loadContentCalendar(input: {
     return { unauthorized: false, payload }
   }
 
-  payload.posts = postsInView(loadedPosts.posts, month, input.weekMonday ?? null)
+  payload.posts = applyPublicationClockToAll(postsInView(loadedPosts.posts, month, input.weekMonday ?? null))
   payload.approvals = approvals
   payload.error = loadedPosts.error
   return { unauthorized: false, payload }
