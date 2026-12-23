@@ -102,6 +102,10 @@ Für den E-Mail-Versand in Vercel `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
 `SUPABASE_SERVICE_ROLE_KEY` bleibt serverseitig und wird für die
 Einladungsregistrierung ohne zweite Bestätigungsmail gebraucht.
 
+Für ein neues LIVE-Projekt die Anleitung `docs/live-einrichtung.md` nutzen
+und einmal `supabase/live/setup.sql` im SQL Editor ausführen. Nicht die
+einzelnen TEST-Migrationen der Reihe nach auf LIVE anwenden.
+
 Für In-App-Benachrichtigungen zuerst
 `supabase/migrations/notifications_and_push.sql` im SQL Editor ausführen.
 Die Glocke sieht vorerst nur AWG Admin und AWG Team. Optionaler Handy-Push
