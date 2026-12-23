@@ -97,6 +97,7 @@ export function moreLinksForPortal(kind: PortalKind, staffRole?: string | null):
     return STAFF_MORE_LINKS.filter((link) => {
       if (link.href === '/admin/team' && staffRole && staffRole !== 'awg_admin') return false
       if (link.href === '/admin/buchhaltung' && staffRole && staffRole !== 'awg_admin') return false
+      if (link.href.startsWith('/onboarding') && staffRole === 'buchhaltung') return false
       return true
     })
   }

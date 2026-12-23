@@ -1,6 +1,10 @@
 import { redirect } from 'next/navigation'
+import CompanyLogoLater from '@/components/CompanyLogoLater'
 import ProfilForm from '@/components/ProfilForm'
 import { DEMO_PROFILE } from '@/lib/demo-customer'
+import { getUserProjectRoles, unwrapOne } from '@/lib/auth-session'
+import { missingOnboardingSchema } from '@/lib/onboarding'
+import { primaryCustomerRole, primaryStaffRole } from '@/lib/permissions'
 import { createClient } from '@/lib/supabase/server'
 import { getActiveViewAs } from '@/lib/view-as-server'
 
@@ -27,18 +31,40 @@ export default async function ProfilPage() {
 
   const vorname = (user.user_metadata?.vorname as string | undefined) ?? ''
   const nachname = (user.user_metadata?.nachname as string | undefined) ?? ''
+  const roles = await getUserProjectRoles()
+  const showLogo = !viewAs && !primaryStaffRole(roles) && Boolean(primaryCustomerRole(roles))
+  let logoUrl: string | null = null
+  if (showLogo) {
+    const company = unwrapOne(unwrapOne(roles.find((row) => row.project_id)?.projects)?.companies)
+    if (company?.id) {
+      const logo = await supabase.from('companies').select('logo_path').eq('id', company.id).maybeSingle()
+      if (!logo.error && typeof logo.data?.logo_path === 'string') {
+        const signed = await supabase.storage.from('documents').createSignedUrl(logo.data.logo_path, 60 * 10)
+        logoUrl = signed.data?.signedUrl ?? null
+      } else if (logo.error && !missingOnboardingSchema(logo.error)) {
+        logoUrl = null
+      }
+    }
+  }
 
   return (
-    <ProfilForm
-      email={user.email ?? ''}
-      initialVorname={vorname}
-      initialNachname={nachname}
-      readOnly={!!viewAs}
-      hint={
-        viewAs
-          ? 'Nur Lesen. Dein eigenes Profil wird in der Kunden-Ansicht nicht verändert.'
-          : null
-      }
-    />
+    <>
+      <ProfilForm
+        email={user.email ?? ''}
+        initialVorname={vorname}
+        initialNachname={nachname}
+        readOnly={!!viewAs}
+        hint={
+          viewAs
+            ? 'Nur Lesen. Dein eigenes Profil wird in der Kunden-Ansicht nicht verändert.'
+            : null
+        }
+      />
+      {showLogo ? (
+        <div className="mx-auto max-w-lg px-4 pb-8 sm:px-8">
+          <CompanyLogoLater initialUrl={logoUrl} />
+        </div>
+      ) : null}
+    </>
   )
 }
