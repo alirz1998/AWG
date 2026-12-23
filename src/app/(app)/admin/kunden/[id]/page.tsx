@@ -11,6 +11,7 @@ import { userIsAwgStaff } from '@/lib/view-as-server'
 import { getAuthUser } from '@/lib/auth-session'
 import { getCallerAccess } from '@/lib/permissions-server'
 import { rolesHaveCapability } from '@/lib/permissions'
+import { duplicateKundennummerHint } from '@/lib/kundennummer'
 
 export default async function AdminKundeDetailPage({
   params,
@@ -29,7 +30,7 @@ export default async function AdminKundeDetailPage({
   const canDelete = rolesHaveCapability(access?.roles, 'customers.delete')
   const canWriteBrandKit = rolesHaveCapability(access?.roles, 'brandKit.write')
 
-  const [withMetricool, isStaff, { data: projects }] = await Promise.all([
+  const [withMetricool, isStaff, { data: projects }, numberedCompanies] = await Promise.all([
     supabase
       .from('companies')
       .select('id, name, branche, kundennummer, metricool_blog_id')
@@ -41,6 +42,7 @@ export default async function AdminKundeDetailPage({
       .select('id, service_type, status')
       .eq('company_id', id)
       .order('created_at', { ascending: false }),
+    supabase.from('companies').select('id, kundennummer'),
   ])
 
   const metricoolReady = !withMetricool.error || !isMissingMetricoolColumn(withMetricool.error)
@@ -69,6 +71,19 @@ export default async function AdminKundeDetailPage({
       {company.branche && <p className="mb-1 text-sm text-white/60">{company.branche}</p>}
       <div className="mb-4">
         <KundennummerEditor companyId={company.id} initialValue={company.kundennummer} />
+        {duplicateKundennummerHint(
+          company.kundennummer,
+          (numberedCompanies.data ?? []) as { id: string; kundennummer: string | null }[],
+          company.id,
+        ) ? (
+          <p className="mt-2 text-xs text-[var(--muted)]">
+            {duplicateKundennummerHint(
+              company.kundennummer,
+              (numberedCompanies.data ?? []) as { id: string; kundennummer: string | null }[],
+              company.id,
+            )}
+          </p>
+        ) : null}
       </div>
       <MetricoolBrandEditor
         companyId={company.id}

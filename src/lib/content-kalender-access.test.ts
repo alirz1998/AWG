@@ -110,7 +110,7 @@ describe('navigation cleanup', () => {
     )
     assert.deepEqual(
       STAFF_MORE_LINKS.map((item) => item.label),
-      ['Kalender', 'Team', 'Buchhaltung'],
+      ['Kalender', 'Team', 'Buchhaltung', 'Tour starten'],
     )
   })
 

@@ -6,6 +6,7 @@ import {
   invitationIsExpired,
   type InvitationRecord,
 } from '@/lib/invitation-registration'
+import { startOnboardingAfterInvite } from '@/lib/onboarding-server'
 
 export type InvitationPreview = {
   email: string
@@ -144,6 +145,13 @@ export async function assignInvitationToUser(input: {
   if (claimed.error || !claimed.data) {
     return { ok: false, error: 'Diese Einladung wurde bereits angenommen.', status: 409 }
   }
+
+  await startOnboardingAfterInvite({
+    userId: input.userId,
+    role: invite.role,
+    companyId: invite.company_id,
+    projectId: invite.project_id,
+  })
 
   return { ok: true }
 }
