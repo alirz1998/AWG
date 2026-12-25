@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -37,9 +37,9 @@ import {
 import {
   aiText,
   autoCardLabel,
+  buildCalendarListPlan,
   channelLabel,
   channelsIn,
-  dayHasUpcomingPosts,
   filterPosts,
   postCardPresentation,
   postFormat,
@@ -50,6 +50,8 @@ import {
   statusesIn,
   weekMetricLabel,
   type ApprovalFilter,
+  type CalendarListDay,
+  type ListSortMode,
   type PostFormatId,
 } from '@/lib/content-kalender-present'
 
@@ -268,6 +270,7 @@ export default function ContentKalender({
         week={week}
         showToolbar={showToolbar}
         postsByDay={postsByDay}
+        filteredPosts={filtered}
         filteredCount={filtered.length}
         filtersActive={filtersActive}
         channels={channels}
@@ -340,6 +343,7 @@ function CalendarBody({
   week,
   showToolbar,
   postsByDay,
+  filteredPosts,
   filteredCount,
   filtersActive,
   channels,
@@ -360,6 +364,7 @@ function CalendarBody({
   week: string | null
   showToolbar: boolean
   postsByDay: Map<string, MetricoolPost[]>
+  filteredPosts: MetricoolPost[]
   filteredCount: number
   filtersActive: boolean
   channels: string[]
@@ -463,7 +468,12 @@ function CalendarBody({
       {empty ? <Notice>{empty}</Notice> : null}
 
       {!empty && ansicht === 'liste' ? (
-        <PostList postsByDay={postsByDay} clockNow={clockNow} onOpenPost={onOpenPost} />
+        <PostList
+          posts={filteredPosts}
+          month={payload.month}
+          clockNow={clockNow}
+          onOpenPost={onOpenPost}
+        />
       ) : null}
 
       {!empty && ansicht === 'woche' && week ? (
@@ -832,36 +842,214 @@ function MonthGrid({
 }
 
 function PostList({
-  postsByDay,
+  posts,
+  month,
   clockNow,
   onOpenPost,
 }: {
-  postsByDay: Map<string, MetricoolPost[]>
+  posts: MetricoolPost[]
+  month: string
   clockNow: Date
   onOpenPost: (post: MetricoolPost) => void
 }) {
-  const today = viennaTodayKey()
-  const days = [...postsByDay.keys()]
-  const upcomingDays = days.filter((day) => dayHasUpcomingPosts(postsByDay.get(day) ?? [], clockNow))
-  const focus = upcomingDays.includes(today) ? today : (upcomingDays.find((day) => day > today) ?? null)
+  const today = viennaTodayKey(clockNow.getTime() === 0 ? new Date() : clockNow)
+  const [sort, setSort] = useState<ListSortMode>('aktuell')
+  const [aboveLevel, setAboveLevel] = useState<0 | 1 | 2>(0)
+  const [belowLevel, setBelowLevel] = useState<0 | 1 | 2>(0)
+  const anchorRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const pendingAnchorTop = useRef<number | null>(null)
+  const plan = useMemo(() => buildCalendarListPlan(posts, clockNow, sort, month), [posts, clockNow, sort, month])
+  const postStamp = `${month}:${posts.map((post) => post.id).join('|')}`
+  const [seenStamp, setSeenStamp] = useState(postStamp)
+  if (seenStamp !== postStamp) {
+    setSeenStamp(postStamp)
+    setAboveLevel(0)
+    setBelowLevel(0)
+  }
+
+  useLayoutEffect(() => {
+    const previousTop = pendingAnchorTop.current
+    const anchor = anchorRef.current
+    if (previousTop == null || !anchor) return
+    pendingAnchorTop.current = null
+    keepAnchorInPlace(anchor, previousTop, listRef.current)
+  }, [aboveLevel, belowLevel, sort])
+
+  useLayoutEffect(() => {
+    if (listRef.current) listRef.current.style.paddingBottom = ''
+  }, [postStamp])
+
+  function rememberAnchor() {
+    const anchor = anchorRef.current
+    pendingAnchorTop.current = anchor ? anchor.getBoundingClientRect().top : null
+  }
+
+  function revealAbove() {
+    rememberAnchor()
+    setAboveLevel((level) => {
+      if (level === 0) return 1
+      if (level === 1 && plan.aboveOlderDays.length > 0) return 2
+      return level
+    })
+  }
+
+  function revealBelow() {
+    rememberAnchor()
+    setBelowLevel((level) => {
+      if (level === 0) return 1
+      if (level === 1 && plan.belowOlderDays.length > 0) return 2
+      return level
+    })
+  }
+
+  const aboveDays =
+    aboveLevel === 0
+      ? []
+      : aboveLevel === 1
+        ? plan.aboveRecentDays
+        : [...plan.aboveOlderDays, ...plan.aboveRecentDays]
+  const belowDays =
+    belowLevel === 0
+      ? []
+      : belowLevel === 1
+        ? plan.belowRecentDays
+        : [...plan.belowRecentDays, ...plan.belowOlderDays]
+  const canRevealAbove =
+    plan.aboveRecentDays.length > 0 || plan.aboveOlderDays.length > 0
+      ? aboveLevel === 0 || (aboveLevel === 1 && plan.aboveOlderDays.length > 0)
+      : false
+  const canRevealBelow =
+    plan.belowRecentDays.length > 0 || plan.belowOlderDays.length > 0
+      ? belowLevel === 0 || (belowLevel === 1 && plan.belowOlderDays.length > 0)
+      : false
+  const aboveLabel =
+    sort === 'datum'
+      ? 'Spätere Beiträge anzeigen'
+      : aboveLevel === 0
+        ? 'Frühere Beiträge anzeigen'
+        : 'Ältere Beiträge anzeigen'
+  const belowLabel = belowLevel === 0 ? 'Frühere Beiträge anzeigen' : 'Ältere Beiträge anzeigen'
+  const focusDay = plan.leadDays[0]?.day ?? null
+  const hasUpcoming = plan.leadDays.length > 0 || plan.followDays.length > 0
 
   return (
+    <div ref={listRef} className="space-y-4" style={{ overflowAnchor: 'none' }}>
+      <div className="flex justify-end">
+        <button
+          type="button"
+          aria-pressed={sort === 'datum'}
+          onClick={() => {
+            rememberAnchor()
+            setAboveLevel(0)
+            setBelowLevel(0)
+            setSort((current) => (current === 'aktuell' ? 'datum' : 'aktuell'))
+          }}
+          className="inline-flex min-h-11 items-center rounded-full border border-[var(--hairline)] bg-[var(--field)] px-4 text-sm text-white transition active:scale-95"
+        >
+          {sort === 'aktuell' ? 'Nach Datum' : 'Aktuelles zuerst'}
+        </button>
+      </div>
+
+      {canRevealAbove ? (
+        <button
+          type="button"
+          aria-expanded={aboveLevel > 0}
+          onClick={revealAbove}
+          className="flex min-h-11 w-full items-center justify-center rounded-full border border-[var(--hairline)] bg-[var(--card)] px-4 text-sm text-white/85 transition active:scale-95"
+        >
+          {aboveLabel}
+        </button>
+      ) : null}
+
+      {aboveDays.length > 0 ? (
+        <ListDaySections
+          days={aboveDays}
+          today={today}
+          focusDay={null}
+          clockNow={clockNow}
+          onOpenPost={onOpenPost}
+          dateHeadings={sort === 'aktuell'}
+        />
+      ) : null}
+
+      <div ref={anchorRef} data-list-anchor="">
+        {!hasUpcoming ? (
+          <Notice>
+            {month === viennaMonthKey(clockNow.getTime() === 0 ? new Date() : clockNow)
+              ? 'Keine anstehenden Beiträge. Veröffentlichte Beiträge bleiben auf Wunsch erreichbar.'
+              : 'In diesem Monat stehen keine Beiträge mehr an. Veröffentlichte Beiträge bleiben auf Wunsch erreichbar.'}
+          </Notice>
+        ) : (
+          <ListDaySections
+            days={[...plan.leadDays, ...plan.followDays]}
+            today={today}
+            focusDay={focusDay}
+            clockNow={clockNow}
+            onOpenPost={onOpenPost}
+          />
+        )}
+      </div>
+
+      {belowDays.length > 0 ? (
+        <ListDaySections
+          days={belowDays}
+          today={today}
+          focusDay={null}
+          clockNow={clockNow}
+          onOpenPost={onOpenPost}
+          dateHeadings
+        />
+      ) : null}
+
+      {canRevealBelow ? (
+        <button
+          type="button"
+          aria-expanded={belowLevel > 0}
+          onClick={revealBelow}
+          className="flex min-h-11 w-full items-center justify-center rounded-full border border-[var(--hairline)] bg-[var(--card)] px-4 text-sm text-white/85 transition active:scale-95"
+        >
+          {belowLabel}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+function ListDaySections({
+  days,
+  today,
+  focusDay,
+  clockNow,
+  onOpenPost,
+  dateHeadings = false,
+}: {
+  days: CalendarListDay[]
+  today: string
+  focusDay: string | null
+  clockNow: Date
+  onOpenPost: (post: MetricoolPost) => void
+  dateHeadings?: boolean
+}) {
+  return (
     <div className="space-y-6">
-      {days.map((day) => {
-        const posts = postsByDay.get(day) ?? []
-        const prominent = day === focus
-        const heading = day === today ? 'Heute' : prominent ? 'Als Nächstes' : formatCalendarDay(day)
+      {days.map((entry) => {
+        const prominent = entry.day === focusDay
+        const heading =
+          !dateHeadings && entry.day === today ? 'Heute' : prominent ? 'Als Nächstes' : formatCalendarDay(entry.day)
         return (
           <section
-            key={day}
+            key={entry.day}
             className={prominent ? 'rounded-3xl bg-white/10 p-3 ring-1 ring-white/15 sm:p-4' : undefined}
           >
             <h2 className={`mb-2 ${prominent ? 'text-lg font-medium' : 'text-sm font-medium text-white/75'}`}>
               {heading}
-              {prominent ? <span className="ml-2 text-sm font-normal text-white/60">{formatCalendarDay(day)}</span> : null}
+              {prominent ? (
+                <span className="ml-2 text-sm font-normal text-white/60">{formatCalendarDay(entry.day)}</span>
+              ) : null}
             </h2>
             <ul className="space-y-2">
-              {posts.map((post) => (
+              {entry.posts.map((post) => (
                 <li key={postKey(post)}>
                   <VisualCard post={post} density="list" clockNow={clockNow} onOpen={onOpenPost} />
                 </li>
@@ -872,6 +1060,55 @@ function PostList({
       })}
     </div>
   )
+}
+
+function keepAnchorInPlace(anchor: HTMLElement, previousTop: number, list: HTMLElement | null) {
+  let active = true
+  const stop = () => {
+    active = false
+  }
+  if (list) list.style.paddingBottom = ''
+  const adjust = () => {
+    if (!active || !anchor.isConnected) return
+    const nextTop = anchor.getBoundingClientRect().top
+    const delta = nextTop - previousTop
+    if (Math.abs(delta) <= 0.5) return
+    // Kurze Seiten mit Mindesthöhe lassen sich sonst nicht weit genug scrollen.
+    const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+    const target = window.scrollY + delta
+    if (list && target > maxScroll + 0.5) {
+      const currentPad = Number.parseFloat(list.style.paddingBottom || '0') || 0
+      list.style.paddingBottom = `${currentPad + (target - maxScroll)}px`
+    }
+    window.scrollBy(0, delta)
+  }
+  adjust()
+  window.requestAnimationFrame(() => {
+    adjust()
+    window.requestAnimationFrame(adjust)
+  })
+  // iOS Safari hat oft kein Scroll-Anchoring; Layout und Bildhöhen können nachziehen.
+  window.setTimeout(adjust, 0)
+  window.setTimeout(adjust, 50)
+  window.setTimeout(adjust, 160)
+  const started = performance.now()
+  const observer = new ResizeObserver(() => {
+    if (performance.now() - started > 900) {
+      observer.disconnect()
+      return
+    }
+    adjust()
+  })
+  observer.observe(document.documentElement)
+  if (anchor.parentElement) observer.observe(anchor.parentElement)
+  window.addEventListener('wheel', stop, { passive: true, once: true })
+  window.addEventListener('touchmove', stop, { passive: true, once: true })
+  window.setTimeout(() => {
+    observer.disconnect()
+    window.removeEventListener('wheel', stop)
+    window.removeEventListener('touchmove', stop)
+    active = false
+  }, 900)
 }
 
 function VisualCard({
