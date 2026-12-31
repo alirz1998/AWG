@@ -1,12 +1,15 @@
 import { AppHeader, BottomTabBar } from '@/components/AppNav'
 import Footer from '@/components/Footer'
 import InstallGuide from '@/components/InstallGuide'
+import OnboardingContinueBar from '@/components/OnboardingContinueBar'
 import ViewAsSwitcher from '@/components/ViewAsSwitcher'
+import { enforceOnboardingGate, getOnboardingView } from '@/lib/onboarding-server'
 import { getPortalShell } from '@/lib/portal-shell'
 import { shellShowsAdminSwitcher } from '@/lib/portal-shell-resolve'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const shell = await getPortalShell()
+  await enforceOnboardingGate()
+  const [shell, onboarding] = await Promise.all([getPortalShell(), getOnboardingView()])
 
   return (
     <div id="top" className="flex min-h-screen flex-col bg-[var(--background)]">
@@ -24,6 +27,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </p>
       ) : null}
       <InstallGuide />
+      {onboarding.force && onboarding.record && onboarding.record.step !== 'profile' ? (
+        <OnboardingContinueBar kind={onboarding.kind} />
+      ) : null}
       <main className="flex-1 pb-[calc(5.75rem+env(safe-area-inset-bottom))] lg:pb-0">{children}</main>
       <Footer />
       <BottomTabBar shell={shell} />

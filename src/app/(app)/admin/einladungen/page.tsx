@@ -52,6 +52,7 @@ export default function AdminEinladungenPage() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [contractsConfirmed, setContractsConfirmed] = useState(false)
 
   const loadInvitations = useCallback(() => {
     supabase
@@ -74,30 +75,30 @@ export default function AdminEinladungenPage() {
     setLoading(true)
     setError(null)
 
-    const { data: projectRow } = await supabase.from('projects').select('company_id').eq('id', projectId).single()
-
-    if (!projectRow) {
+    if (!contractsConfirmed) {
       setLoading(false)
-      setError('Projekt konnte nicht gefunden werden.')
+      setError('Bitte bestätigen, dass Vertrag und AVV unterschrieben sind.')
       return
     }
 
-    const { data: invite, error: inviteError } = await supabase
-      .from('invitations')
-      .insert({ email, company_id: projectRow.company_id, project_id: projectId, role })
-      .select('token')
-      .single()
+    const created = await fetch('/api/admin/invitations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, projectId, role, contractsConfirmed }),
+    })
+    const createdBody = (await created.json().catch(() => null)) as { token?: string; error?: string } | null
 
-    if (inviteError || !invite) {
+    if (!created.ok || !createdBody?.token) {
       setLoading(false)
-      setError('Einladung konnte nicht angelegt werden.')
+      setError(createdBody?.error ?? 'Einladung konnte nicht angelegt werden.')
       return
     }
 
-    const delivery = await sendInviteEmail(invite.token)
+    const delivery = await sendInviteEmail(createdBody.token)
     setLoading(false)
     setNotice(inviteDeliveryHint(delivery))
     setEmail('')
+    setContractsConfirmed(false)
     loadInvitations()
   }
 
@@ -166,6 +167,17 @@ export default function AdminEinladungenPage() {
             className="mt-1 w-full rounded-full border-none bg-[var(--field)] px-5 py-3 text-white placeholder:text-white/40"
           />
         </div>
+
+        <label className="flex items-start gap-3 text-sm text-white">
+          <input
+            type="checkbox"
+            required
+            checked={contractsConfirmed}
+            onChange={(e) => setContractsConfirmed(e.target.checked)}
+            className="mt-1"
+          />
+          <span>Ich bestätige, dass Vertrag und AVV unterschrieben sind.</span>
+        </label>
 
         {error && <p className="text-sm text-red-400">{error}</p>}
         {notice && <p className="text-sm text-green-300">{notice}</p>}

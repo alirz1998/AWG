@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import AwgLogo from '@/components/AwgLogo'
 import LegalLinks from '@/components/LegalLinks'
@@ -66,6 +67,10 @@ export default function LoginPage() {
           </div>
 
           {error && <p className="text-sm text-red-300">{error}</p>}
+
+          <Link href="/passwort-vergessen" className="block text-sm text-[var(--muted)] underline">
+            Passwort vergessen
+          </Link>
 
           <button
             type="submit"

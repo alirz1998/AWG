@@ -215,11 +215,13 @@ export const STAFF_MORE_LINKS: MoreLink[] = [
   { label: 'Kalender', href: '/admin/termine' },
   { label: 'Team', href: '/admin/team' },
   { label: 'Buchhaltung', href: '/admin/buchhaltung' },
+  { label: 'Tour starten', href: '/onboarding?tour=1' },
 ]
 
 export const CUSTOMER_MORE_LINKS: MoreLink[] = [
   { label: 'Kalender abonnieren', href: '/kalender-abo' },
   { label: 'Profil', href: '/profil' },
+  { label: 'Tour starten', href: '/onboarding?tour=1' },
 ]
 
 export const STAFF_DESKTOP_LINKS: MoreLink[] = [
