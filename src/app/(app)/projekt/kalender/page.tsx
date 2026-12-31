@@ -28,7 +28,7 @@ export default async function ProjektKalenderPage({
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <p className="text-sm text-white/70">{project.companyName}</p>
-          <h1 className="text-2xl font-light">Termine</h1>
+          <h1 className="text-2xl font-light" data-tour="kalender">Termine</h1>
         </div>
         <Link
           href="/kalender-abo"

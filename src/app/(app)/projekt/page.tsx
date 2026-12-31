@@ -23,7 +23,7 @@ export default async function ProjektPage({
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <p className="text-sm text-white/70">{project.companyName}</p>
-          <h1 className="text-2xl font-light">Projektübersicht</h1>
+          <h1 className="text-2xl font-light" data-tour="projekte">Projektübersicht</h1>
           <p className="text-sm text-white/60">{SERVICE_LABELS[project.service_type] ?? project.service_type}</p>
         </div>
         <Link

@@ -19,6 +19,7 @@ export type TourStep = {
   body: string
   href: string
   openLabel: string
+  target: string
 }
 
 export type OnboardingRecord = {
@@ -87,6 +88,7 @@ export function customerTourSteps(input: CustomerTourInput): TourStep[] {
       body: 'Hier siehst du den Stand deines Projekts, neue Unterlagen und anstehende Termine.',
       href: `/dashboard${projectQuery}`,
       openLabel: 'Übersicht öffnen',
+      target: 'uebersicht',
     },
   ]
 
@@ -98,6 +100,7 @@ export function customerTourSteps(input: CustomerTourInput): TourStep[] {
       body: 'Hier siehst du die geplanten Beiträge zu deinem Projekt.',
       href: calendarHref,
       openLabel: 'Kalender öffnen',
+      target: 'kalender',
     })
   } else if (roleHasCapability(role, 'calendar') && input.serviceType && hasCalendar(input.serviceType)) {
     steps.push({
@@ -106,6 +109,7 @@ export function customerTourSteps(input: CustomerTourInput): TourStep[] {
       body: 'Hier stehen die Termine zu deinem Projekt.',
       href: `/projekt/kalender${projectQuery}`,
       openLabel: 'Kalender öffnen',
+      target: 'kalender',
     })
   }
 
@@ -116,6 +120,7 @@ export function customerTourSteps(input: CustomerTourInput): TourStep[] {
       body: 'Hier gibst du Beiträge frei oder wünschst eine Änderung.',
       href: calendarHref,
       openLabel: 'Freigabe öffnen',
+      target: 'freigabe',
     })
   }
 
@@ -126,6 +131,7 @@ export function customerTourSteps(input: CustomerTourInput): TourStep[] {
       body: 'Hier öffnest und lädst du die Dateien zu deinem Projekt.',
       href: `/projekt/dokumente${projectQuery}`,
       openLabel: 'Dokumente öffnen',
+      target: 'dokumente',
     })
   }
 
@@ -136,6 +142,7 @@ export function customerTourSteps(input: CustomerTourInput): TourStep[] {
       body: 'Hier siehst du den Stand deines Projekts.',
       href: `/projekt${projectQuery}`,
       openLabel: 'Projekte öffnen',
+      target: 'projekte',
     })
   }
 
@@ -143,8 +150,9 @@ export function customerTourSteps(input: CustomerTourInput): TourStep[] {
     id: 'mehr',
     title: 'Mehr',
     body: 'Unter Mehr findest du dein Profil und kannst die Tour später neu starten.',
-    href: '/profil',
-    openLabel: 'Profil öffnen',
+    href: '/dashboard',
+    openLabel: 'Mehr öffnen',
+    target: 'mehr',
   })
 
   return steps
@@ -161,20 +169,23 @@ export function teamTourSteps(input: TeamTourInput): TourStep[] {
       body: 'Hier siehst du Kunden, laufende Projekte und die nächsten Termine. Von hier startest du die tägliche Arbeit.',
       href: '/dashboard',
       openLabel: 'Übersicht öffnen',
+      target: 'uebersicht',
     },
     {
       id: 'kalender',
       title: 'Content-Kalender',
-      body: 'Hier prüfst du geplante Beiträge der Kunden. Öffne einen Eintrag, um Inhalt und Termin zu sehen.',
+      body: 'Hier prüfst du geplante Beiträge der Kunden.',
       href: '/content-kalender',
       openLabel: 'Content-Kalender öffnen',
+      target: 'kalender',
     },
     {
       id: 'dokumente',
       title: 'Dokumente',
-      body: 'Hier lädst du Dateien zu einem Kundenprojekt hoch. Der Kunde sieht sie danach in seinem Portal.',
+      body: 'Hier lädst du Dateien zu einem Kundenprojekt hoch.',
       href: '/admin/dokumente',
       openLabel: 'Dokumente öffnen',
+      target: 'dokumente',
     },
   ]
 
@@ -185,6 +196,7 @@ export function teamTourSteps(input: TeamTourInput): TourStep[] {
       body: 'Hier lädst du neue AWG-Mitglieder ein und siehst, wer schon Zugang hat.',
       href: '/admin/team',
       openLabel: 'Team öffnen',
+      target: 'team',
     })
   }
 
@@ -262,7 +274,7 @@ export function nextStepAfter(
 
 export function applyOnboardingAction(
   record: OnboardingRecord,
-  action: 'advance' | 'skip' | 'restart' | 'resume',
+  action: 'advance' | 'back' | 'skip' | 'restart' | 'resume',
   tourLength: number,
 ): OnboardingRecord {
   if (action === 'restart') {
@@ -281,6 +293,11 @@ export function applyOnboardingAction(
   if (action === 'resume') {
     if (onboardingIsClosed(record)) return record
     return { ...record, status: 'in_progress' }
+  }
+
+  if (action === 'back') {
+    if (record.step !== 'tour') return record
+    return { ...record, status: 'in_progress', tour_index: Math.max(0, record.tour_index - 1) }
   }
 
   if (record.step === 'tour') {
