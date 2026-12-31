@@ -86,6 +86,7 @@ export function desktopLinksForPortal(input: {
       .map((tab) => ({ label: tab.label === 'Content' ? 'Content-Kalender' : tab.label, href: tab.href })),
   ]
   if (input.customerRole !== 'buchhaltung_kunde') {
+    links.push({ label: 'Chat', href: '/chat' })
     links.push({ label: 'Kalender abonnieren', href: '/kalender-abo' })
   }
   return links

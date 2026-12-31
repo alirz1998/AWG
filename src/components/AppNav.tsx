@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import AwgLogo from '@/components/AwgLogo'
 import LogoutButton from '@/components/LogoutButton'
+import ChatUnreadBadge from '@/components/ChatUnreadBadge'
 import NotificationBell from '@/components/NotificationBell'
 import {
   BriefcaseIcon,
@@ -120,7 +121,9 @@ export function AppHeader({
             </span>
           ) : null}
           {switcher}
-          {shell.staff && (shell.staffRole === 'awg_admin' || shell.staffRole === 'awg_team') ? <NotificationBell /> : null}
+          {shell.kind !== 'guest' && shell.kind !== 'buchhaltung' ? (
+            <NotificationBell allowTest={shell.staffRole === 'awg_admin' || shell.staffRole === 'awg_team'} />
+          ) : null}
           {shell.kind !== 'guest' ? (
             <div className="hidden lg:block">
               <LogoutButton />
@@ -183,10 +186,11 @@ export function BottomTabBar({ shell }: { shell: PortalShell }) {
                 <Link
                   key={link.href}
                   href={link.href}
-                  className="flex min-h-12 items-center rounded-xl px-4 text-sm text-white transition hover:bg-white/5"
+                  className="flex min-h-12 items-center justify-between rounded-xl px-4 text-sm text-white transition hover:bg-white/5"
                   onClick={() => setOpenPath(null)}
                 >
                   {link.label}
+                  {link.href === '/chat' ? <ChatUnreadBadge /> : null}
                 </Link>
               ))}
               <div className="mt-1 border-t border-[var(--hairline)] px-4 py-3">
@@ -217,7 +221,12 @@ export function BottomTabBar({ shell }: { shell: PortalShell }) {
                     aria-controls={sheetId}
                     onClick={() => setOpenPath((value) => (value === pathname ? null : pathname))}
                   >
-                    <TabIcon id={tab.id} className="h-5 w-5" />
+                    <span className="relative">
+                      <TabIcon id={tab.id} className="h-5 w-5" />
+                      <span className="absolute -right-2 -top-1">
+                        <ChatUnreadBadge />
+                      </span>
+                    </span>
                     {tab.label}
                   </button>
                 </li>
@@ -226,7 +235,14 @@ export function BottomTabBar({ shell }: { shell: PortalShell }) {
             return (
               <li key={tab.id}>
                 <Link href={tab.href} aria-current={active ? 'page' : undefined} className={className}>
-                  <TabIcon id={tab.id} className="h-5 w-5" />
+                  <span className="relative">
+                    <TabIcon id={tab.id} className="h-5 w-5" />
+                    {tab.id === 'kunden' ? (
+                      <span className="absolute -right-2 -top-1">
+                        <ChatUnreadBadge />
+                      </span>
+                    ) : null}
+                  </span>
                   {tab.label}
                 </Link>
               </li>

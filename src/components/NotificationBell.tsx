@@ -13,7 +13,7 @@ type ListPayload = {
   unreadCount?: unknown
 }
 
-export default function NotificationBell() {
+export default function NotificationBell({ allowTest = true }: { allowTest?: boolean }) {
   const router = useRouter()
   const panelId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -280,14 +280,16 @@ export default function NotificationBell() {
                   <span className="shrink-0 text-xs text-[var(--muted)]">{pushStatusLabel(pushState)}</span>
                 )}
               </div>
-              <button
-                type="button"
-                className="inline-flex min-h-10 w-full items-center justify-center rounded-full border border-[var(--hairline)] px-4 text-sm text-white transition hover:bg-white/5 disabled:opacity-50"
-                onClick={() => void sendTest()}
-                disabled={busy}
-              >
-                Test-Benachrichtigung senden
-              </button>
+              {allowTest ? (
+                <button
+                  type="button"
+                  className="inline-flex min-h-10 w-full items-center justify-center rounded-full border border-[var(--hairline)] px-4 text-sm text-white transition hover:bg-white/5 disabled:opacity-50"
+                  onClick={() => void sendTest()}
+                  disabled={busy}
+                >
+                  Test-Benachrichtigung senden
+                </button>
+              ) : null}
               {hint ? <p className="text-xs text-white/70">{hint}</p> : null}
             </div>
           </section>

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import {
   listOwnNotifications,
   markNotificationsRead,
-  requireNotificationStaff,
+  requireNotificationUser,
   syncPublishedPostNotifications,
 } from '@/lib/notifications-server'
 
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 const PRIVATE = { 'Cache-Control': 'private, no-store' }
 
 export async function GET() {
-  const access = await requireNotificationStaff()
+  const access = await requireNotificationUser()
   if (!access.ok) {
     return NextResponse.json(
       { error: access.status === 401 ? 'Nicht angemeldet.' : 'Kein Zugriff.' },
@@ -19,13 +19,15 @@ export async function GET() {
     )
   }
 
-  await syncPublishedPostNotifications().catch(() => undefined)
+  if (access.staff) {
+    await syncPublishedPostNotifications().catch(() => undefined)
+  }
   const listed = await listOwnNotifications(access.userId)
   return NextResponse.json(listed, { headers: PRIVATE })
 }
 
 export async function PATCH(request: Request) {
-  const access = await requireNotificationStaff()
+  const access = await requireNotificationUser()
   if (!access.ok) {
     return NextResponse.json(
       { error: access.status === 401 ? 'Nicht angemeldet.' : 'Kein Zugriff.' },

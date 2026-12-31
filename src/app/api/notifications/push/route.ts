@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { deletePushSubscription, requireNotificationStaff, savePushSubscription } from '@/lib/notifications-server'
+import { deletePushSubscription, requireNotificationUser, savePushSubscription } from '@/lib/notifications-server'
 import { vapidConfig, vapidPublicKey } from '@/lib/web-push'
 
 export const dynamic = 'force-dynamic'
@@ -8,7 +8,7 @@ export const runtime = 'nodejs'
 const PRIVATE = { 'Cache-Control': 'private, no-store' }
 
 export async function GET() {
-  const access = await requireNotificationStaff()
+  const access = await requireNotificationUser()
   if (!access.ok) {
     return NextResponse.json(
       { error: access.status === 401 ? 'Nicht angemeldet.' : 'Kein Zugriff.' },
@@ -27,7 +27,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const access = await requireNotificationStaff()
+  const access = await requireNotificationUser()
   if (!access.ok) {
     return NextResponse.json(
       { error: access.status === 401 ? 'Nicht angemeldet.' : 'Kein Zugriff.' },
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const access = await requireNotificationStaff()
+  const access = await requireNotificationUser()
   if (!access.ok) {
     return NextResponse.json(
       { error: access.status === 401 ? 'Nicht angemeldet.' : 'Kein Zugriff.' },
