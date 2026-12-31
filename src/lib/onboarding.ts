@@ -155,6 +155,15 @@ export function customerTourSteps(input: CustomerTourInput): TourStep[] {
     target: 'mehr',
   })
 
+  steps.push({
+    id: 'chat',
+    title: 'Chat',
+    body: 'Hier schreibst du uns direkt.',
+    href: '/dashboard',
+    openLabel: 'Chat öffnen',
+    target: 'chat',
+  })
+
   return steps
 }
 
@@ -199,6 +208,15 @@ export function teamTourSteps(input: TeamTourInput): TourStep[] {
       target: 'team',
     })
   }
+
+  steps.push({
+    id: 'chat',
+    title: 'Chat',
+    body: 'Hier schreibst du Kunden und dem Team direkt.',
+    href: '/dashboard',
+    openLabel: 'Chat öffnen',
+    target: 'chat',
+  })
 
   return steps
 }

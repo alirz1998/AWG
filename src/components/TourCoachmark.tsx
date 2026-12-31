@@ -1,12 +1,10 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import type { TourStep } from '@/lib/onboarding'
-import { clampTourIndex, findTourTarget, pathMatchesStep } from '@/lib/tour-navigation'
+import { clampTourIndex, findTourTarget, pathMatchesStep, placeTourTooltip, type TourRect } from '@/lib/tour-navigation'
 import { btnPrimary, btnSecondary } from '@/lib/ui'
-
-type Rect = { top: number; left: number; width: number; height: number }
 
 export default function TourCoachmark({
   steps,
@@ -21,7 +19,9 @@ export default function TourCoachmark({
   const pathname = usePathname()
   const safeIndex = clampTourIndex(index, steps.length)
   const step = steps[safeIndex]
-  const [rect, setRect] = useState<Rect | null>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const [rect, setRect] = useState<TourRect | null>(null)
+  const [tooltipHeight, setTooltipHeight] = useState(220)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -51,7 +51,8 @@ export default function TourCoachmark({
         void post('advance')
         return
       }
-      node.scrollIntoView({ block: 'center', inline: 'nearest' })
+      const fixed = node.closest('nav, [data-tour="chat"]') !== null || step.target === 'mehr' || step.target === 'chat'
+      if (!fixed) node.scrollIntoView({ block: 'center', inline: 'nearest' })
       const box = node.getBoundingClientRect()
       setRect({
         top: box.top,
@@ -70,6 +71,11 @@ export default function TourCoachmark({
       window.removeEventListener('scroll', measure, true)
     }
   }, [pathname, step])
+
+  useLayoutEffect(() => {
+    const height = cardRef.current?.getBoundingClientRect().height
+    if (height && Math.abs(height - tooltipHeight) > 1) setTooltipHeight(height)
+  }, [step, error, tooltipHeight])
 
   async function post(action: 'advance' | 'back' | 'skip') {
     if (onLocalAction) {
@@ -98,10 +104,15 @@ export default function TourCoachmark({
   if (!step) return null
 
   const hole = rect ?? { top: 80, left: 16, width: 120, height: 44 }
-  const tooltipTop = Math.min(
-    Math.max(hole.top + hole.height + 12, 12),
-    typeof window === 'undefined' ? hole.top + hole.height + 12 : window.innerHeight - 220,
-  )
+  const viewportWidth = typeof window === 'undefined' ? 390 : window.innerWidth
+  const viewportHeight = typeof window === 'undefined' ? 844 : window.innerHeight
+  const placed = placeTourTooltip({
+    hole,
+    viewportWidth,
+    viewportHeight,
+    tooltipHeight,
+    safeBottom: 12,
+  })
 
   return (
     <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="Tour">
@@ -116,12 +127,32 @@ export default function TourCoachmark({
         }}
       />
       <div
+        ref={cardRef}
         className="absolute left-3 right-3 rounded-2xl border border-[var(--hairline)] bg-[var(--card)] p-4"
-        style={{
-          top: tooltipTop,
-          marginBottom: 'calc(5.5rem + env(safe-area-inset-bottom))',
-        }}
+        style={{ top: placed.top }}
       >
+        <span
+          aria-hidden="true"
+          data-tour-arrow={placed.side === 'below' ? 'up' : 'down'}
+          className="absolute h-0 w-0"
+          style={
+            placed.side === 'below'
+              ? {
+                  top: -10,
+                  left: placed.arrowLeft - 12,
+                  borderLeft: '10px solid transparent',
+                  borderRight: '10px solid transparent',
+                  borderBottom: '10px solid white',
+                }
+              : {
+                  bottom: -10,
+                  left: placed.arrowLeft - 12,
+                  borderLeft: '10px solid transparent',
+                  borderRight: '10px solid transparent',
+                  borderTop: '10px solid white',
+                }
+          }
+        />
         <div className="flex items-start justify-between gap-3">
           <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--muted)]">Tour {progress}</p>
           <button type="button" onClick={() => post('skip')} disabled={busy} className="min-h-11 text-sm text-white underline">

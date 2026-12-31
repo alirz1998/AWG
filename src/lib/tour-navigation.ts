@@ -9,11 +9,35 @@ export function pathMatchesStep(pathname: string, href: string): boolean {
 
 export function findTourTarget(target: string, root: ParentNode = document): Element | null {
   const nodes = [...root.querySelectorAll(`[data-tour="${target}"]`)]
-  const visible = nodes.find((node) => {
+  const visible = nodes.filter((node) => {
     const box = node.getBoundingClientRect()
     return box.width > 0 && box.height > 0
   })
-  return visible ?? nodes[0] ?? null
+  return visible.at(-1) ?? nodes[0] ?? null
+}
+
+export type TourRect = { top: number; left: number; width: number; height: number }
+
+export function placeTourTooltip(input: {
+  hole: TourRect
+  viewportWidth: number
+  viewportHeight: number
+  tooltipHeight: number
+  safeBottom?: number
+  gap?: number
+}): { side: 'above' | 'below'; top: number; arrowLeft: number } {
+  const gap = input.gap ?? 14
+  const safeBottom = input.safeBottom ?? 0
+  const spaceBelow = input.viewportHeight - (input.hole.top + input.hole.height) - safeBottom
+  const spaceAbove = input.hole.top
+  const side: 'above' | 'below' =
+    spaceBelow >= input.tooltipHeight + gap || spaceBelow >= spaceAbove ? 'below' : 'above'
+  const rawTop =
+    side === 'below' ? input.hole.top + input.hole.height + gap : input.hole.top - input.tooltipHeight - gap
+  const top = Math.min(Math.max(rawTop, 12), Math.max(12, input.viewportHeight - input.tooltipHeight - 12))
+  const center = input.hole.left + input.hole.width / 2
+  const arrowLeft = Math.min(Math.max(center - 12, 28), input.viewportWidth - 40)
+  return { side, top, arrowLeft }
 }
 
 export function nextReachableIndex(

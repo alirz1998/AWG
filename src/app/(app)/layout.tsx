@@ -39,7 +39,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           shell.kind !== 'guest' &&
           shell.kind !== 'buchhaltung' &&
           !shell.viewAs &&
-          !(onboarding.force && onboarding.record && onboarding.record.step !== 'profile')
+          !(
+            onboarding.force &&
+            onboarding.record &&
+            onboarding.record.step !== 'profile' &&
+            onboarding.record.step !== 'tour'
+          )
         }
       />
       <BottomTabBar shell={shell} />
