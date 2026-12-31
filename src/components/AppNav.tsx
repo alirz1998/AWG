@@ -197,7 +197,6 @@ export function BottomTabBar({ shell }: { shell: PortalShell }) {
                   onClick={() => setOpenPath(null)}
                 >
                   {link.label}
-                  {link.href === '/chat' ? <ChatUnreadBadge /> : null}
                 </Link>
               ))}
               <div className="mt-1 border-t border-[var(--hairline)] px-4 py-3">
@@ -228,12 +227,7 @@ export function BottomTabBar({ shell }: { shell: PortalShell }) {
                     aria-controls={sheetId}
                     onClick={() => setOpenPath((value) => (value === pathname ? null : pathname))}
                   >
-                    <span className="relative">
-                      <TabIcon id={tab.id} className="h-5 w-5" />
-                      <span className="absolute -right-2 -top-1">
-                        <ChatUnreadBadge />
-                      </span>
-                    </span>
+                    <TabIcon id={tab.id} className="h-5 w-5" />
                     {tab.label}
                   </button>
                 </li>

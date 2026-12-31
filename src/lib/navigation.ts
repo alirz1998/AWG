@@ -218,7 +218,6 @@ export function getBuchhaltungTabs(): AppTab[] {
 }
 
 export const STAFF_MORE_LINKS: MoreLink[] = [
-  { label: 'Chat', href: '/chat' },
   { label: 'Kalender', href: '/admin/termine' },
   { label: 'Team', href: '/admin/team' },
   { label: 'Buchhaltung', href: '/admin/buchhaltung' },
@@ -226,7 +225,6 @@ export const STAFF_MORE_LINKS: MoreLink[] = [
 ]
 
 export const CUSTOMER_MORE_LINKS: MoreLink[] = [
-  { label: 'Chat', href: '/chat' },
   { label: 'Kalender abonnieren', href: '/kalender-abo' },
   { label: 'Profil', href: '/profil' },
   { label: 'Tour starten', href: '/onboarding?tour=1' },
@@ -235,7 +233,6 @@ export const CUSTOMER_MORE_LINKS: MoreLink[] = [
 export const STAFF_DESKTOP_LINKS: MoreLink[] = [
   { label: 'Übersicht', href: '/dashboard' },
   { label: 'Kunden', href: '/admin/kunden' },
-  { label: 'Chat', href: '/chat' },
   { label: 'Projekte', href: '/admin/projekte' },
   { label: 'Content', href: '/content-kalender' },
   { label: 'Kalender', href: '/admin/termine' },

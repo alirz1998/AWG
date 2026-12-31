@@ -64,6 +64,23 @@ describe('questionnaire status visibility', () => {
       }).some((link) => link.label === 'Fragebogen'),
       false,
     )
+    assert.equal(
+      desktopLinksForPortal({
+        kind: 'customer',
+        showContentKalender: false,
+        projectId: 'proj-1',
+        questionnaireSubmitted: true,
+      }).some((link) => link.href === '/chat' || link.label === 'Chat'),
+      false,
+    )
+    assert.equal(
+      moreLinksForPortal('customer', null, {
+        questionnaireSubmitted: true,
+        projectId: 'proj-1',
+        customerRole: 'inhaber',
+      }).some((link) => link.href === '/chat' || link.label === 'Chat'),
+      false,
+    )
   })
 
   it('hides the questionnaire for roles without access', () => {

@@ -89,7 +89,6 @@ export function desktopLinksForPortal(input: {
       .map((tab) => ({ label: tab.label === 'Content' ? 'Content-Kalender' : tab.label, href: tab.href })),
   ]
   if (input.customerRole !== 'buchhaltung_kunde') {
-    links.push({ label: 'Chat', href: '/chat' })
     if (input.questionnaireSubmitted) {
       links.push({
         label: 'Fragebogen (ausgefüllt)',
@@ -117,11 +116,9 @@ export function moreLinksForPortal(
   }
   if (extras?.questionnaireSubmitted && extras.customerRole !== 'buchhaltung_kunde') {
     const projectQuery = extras.projectId ? `?project=${extras.projectId}` : ''
-    const [chatLink, ...rest] = CUSTOMER_MORE_LINKS
     return [
-      ...(chatLink ? [chatLink] : []),
       { label: 'Fragebogen (ausgefüllt)', href: `/fragebogen${projectQuery}` },
-      ...rest,
+      ...CUSTOMER_MORE_LINKS,
     ]
   }
   return CUSTOMER_MORE_LINKS

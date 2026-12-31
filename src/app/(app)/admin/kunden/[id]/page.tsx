@@ -13,7 +13,6 @@ import { getCallerAccess } from '@/lib/permissions-server'
 import { rolesHaveCapability } from '@/lib/permissions'
 import { duplicateKundennummerHint } from '@/lib/kundennummer'
 import CompanyChatAssignees from '@/components/CompanyChatAssignees'
-import ChatUnreadBadge from '@/components/ChatUnreadBadge'
 import QuestionnaireUnlockButton from '@/components/QuestionnaireUnlockButton'
 import { loadQuestionnaireSubmissionsByProject } from '@/lib/questionnaire-status-server'
 
@@ -114,13 +113,6 @@ export default async function AdminKundeDetailPage({
       ) : null}
       {isStaff ? (
         <div className="mb-6">
-          <Link
-            href="/chat"
-            className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--hairline)] px-4 text-sm font-medium text-white"
-          >
-            Chat öffnen
-            <ChatUnreadBadge companyId={company.id} />
-          </Link>
           <CompanyChatAssignees companyId={company.id} canEdit={access?.staffRole === 'awg_admin'} />
         </div>
       ) : null}
