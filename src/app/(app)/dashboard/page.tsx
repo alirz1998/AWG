@@ -19,6 +19,7 @@ import { primaryCustomerRole, primaryStaffRole, roleHasCapability } from '@/lib/
 import SetupChecklist from '@/components/SetupChecklist'
 import { loadSetupChecklist } from '@/lib/setup-checklist-server'
 import { filterDocumentsByRole } from '@/lib/permissions'
+import { loadQuestionnaireSubmitted } from '@/lib/questionnaire-status-server'
 
 export default async function DashboardPage({
   searchParams,
@@ -277,6 +278,9 @@ export default async function DashboardPage({
   const answeredCount = demoSnapshot ? demoSnapshot.answeredCount : countAnsweredFromRows(answerRows)
   const totalQuestions = QUESTIONNAIRE_QUESTIONS.length
   const questionnaireOpen = answeredCount < totalQuestions
+  const questionnaireSubmitted = demoSnapshot
+    ? false
+    : await loadQuestionnaireSubmitted(supabase, project.id)
   const activeCount = projectRoles.filter((row) => {
     const item = row.projects as unknown as { status: string }
     return item.status !== 'abgeschlossen'
@@ -346,7 +350,7 @@ export default async function DashboardPage({
             {activeCount}
           </DashboardCard>
         ) : null}
-        {roleHasCapability(visibleRole, 'questionnaire') ? (
+        {roleHasCapability(visibleRole, 'questionnaire') && !questionnaireSubmitted ? (
           <DashboardCard
             href={`/fragebogen?project=${project.id}`}
             label="Zielgruppenanalyse"

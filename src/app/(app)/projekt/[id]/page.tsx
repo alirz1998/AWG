@@ -5,6 +5,7 @@ import DocumentsList from '@/components/DocumentsList'
 import MeetingsList from '@/components/MeetingsList'
 import { loadPortalProject, loadProjectContent, portalCan } from '@/lib/customer-portal'
 import { DOC_TYPE_LABELS, PROJECT_STATUS_LABELS, SERVICE_LABELS } from '@/lib/labels'
+import { loadQuestionnaireSubmitted } from '@/lib/questionnaire-status-server'
 
 const TABS = [
   { id: 'uebersicht', label: 'Übersicht' },
@@ -36,6 +37,9 @@ export default async function ProjektDetailPage({
 
   const { project, projects, preview } = loaded.portal
   const content = await loadProjectContent(loaded.portal)
+  const questionnaireSubmitted = preview?.mode === 'demo'
+    ? false
+    : await loadQuestionnaireSubmitted(loaded.portal.supabase, project.id)
   const active: TabId = isTab(tab) ? tab : 'uebersicht'
   const invoices = portalCan(loaded.portal, 'documents.commercial')
     ? content.documents.filter((doc) => doc.doc_type === 'rechnung')
@@ -171,7 +175,7 @@ export default async function ProjektDetailPage({
               href={`/fragebogen?project=${project.id}`}
               className="block rounded-full bg-[var(--field)] px-4 py-3 text-center text-sm font-medium text-white"
             >
-              Zielgruppenanalyse öffnen
+              {questionnaireSubmitted ? 'Fragebogen ansehen' : 'Zielgruppenanalyse öffnen'}
             </Link>
           ) : null}
         </div>

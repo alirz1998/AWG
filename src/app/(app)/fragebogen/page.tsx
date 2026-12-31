@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import FragebogenForm from '@/components/FragebogenForm'
 import PreviewQuestionnaire from '@/components/PreviewQuestionnaire'
+import QuestionnaireReadonlyView from '@/components/QuestionnaireReadonlyView'
 import { createClient } from '@/lib/supabase/server'
 import { getAuthUser } from '@/lib/auth-session'
 import { getDemoOverview } from '@/lib/demo-customer'
@@ -9,6 +10,7 @@ import { getQuestionnaireAnswers } from '@/lib/project-overview'
 import { getActiveViewAs } from '@/lib/view-as-server'
 import { getCallerAccess } from '@/lib/permissions-server'
 import { rolesHaveCapability } from '@/lib/permissions'
+import { loadQuestionnaireSubmitted } from '@/lib/questionnaire-status-server'
 import { PortalSkeleton } from '@/components/PortalSkeleton'
 
 function FragebogenFallback() {
@@ -57,6 +59,19 @@ export default async function FragebogenPage({
     viewAs.mode === 'demo'
       ? getDemoOverview(project.id).questionnaireAnswers
       : await getQuestionnaireAnswers(supabase, project.id)
+
+  const submitted =
+    viewAs.mode === 'demo' ? false : await loadQuestionnaireSubmitted(supabase, project.id)
+
+  if (submitted) {
+    return (
+      <QuestionnaireReadonlyView
+        companyName={viewAs.companyName}
+        backHref={`/dashboard?project=${project.id}`}
+        answers={initialAnswers}
+      />
+    )
+  }
 
   return (
     <PreviewQuestionnaire

@@ -6,12 +6,20 @@ import { createClient } from '@/lib/supabase/client'
 import {
   QUESTIONNAIRE_QUESTIONS,
   formAnswer,
+  missingQuestions,
   parseQuestionnaireAnswer,
   storedAnswerJson,
   type QuestionnaireAnswer,
 } from '@/lib/questionnaire'
 import { resolveFragebogenAccess } from '@/lib/fragebogen-access'
+import {
+  customerCanEditQuestionnaire,
+  isMissingQuestionnaireSubmissionsTable,
+} from '@/lib/questionnaire-status'
 import QuestionnaireWizard from '@/components/QuestionnaireWizard'
+import QuestionnaireReadonlyView from '@/components/QuestionnaireReadonlyView'
+
+const STAFF_ROLES = new Set(['awg_admin', 'awg_team'])
 
 export default function FragebogenForm() {
   const router = useRouter()
@@ -23,10 +31,25 @@ export default function FragebogenForm() {
   const [answers, setAnswers] = useState<Record<string, QuestionnaireAnswer>>({})
   const [loading, setLoading] = useState(true)
   const [preview, setPreview] = useState(false)
+  const [staffEditor, setStaffEditor] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
 
   useEffect(() => {
     const supabase = createClient()
     let cancelled = false
+
+    async function loadSubmitted(targetProjectId: string): Promise<boolean> {
+      const { data, error } = await supabase
+        .from('questionnaire_submissions')
+        .select('submitted_at')
+        .eq('project_id', targetProjectId)
+        .maybeSingle()
+      if (error) {
+        if (isMissingQuestionnaireSubmissionsTable(error)) return false
+        return false
+      }
+      return Boolean(data?.submitted_at)
+    }
 
     async function load() {
       const {
@@ -38,13 +61,19 @@ export default function FragebogenForm() {
         return
       }
 
-      let targetProjectId: string | undefined
+      const { data: roles } = await supabase
+        .from('user_project_roles')
+        .select('role, project_id')
+        .eq('user_id', user.id)
+      if (cancelled) return
 
+      const isStaff = (roles ?? []).some((role) => typeof role.role === 'string' && STAFF_ROLES.has(role.role))
+      setStaffEditor(isStaff)
+
+      let targetProjectId: string | undefined
       let rows: { question_key?: unknown; answer?: unknown }[] | null = null
 
       if (projectParam) {
-        // AWG-Staff bearbeitet die Zielgruppenanalyse für ein bestimmtes
-        // Kundenprojekt (Zugriff wird über RLS geprüft, nicht hier).
         targetProjectId = projectParam
 
         const [{ data: project }, { data: answerRows }] = await Promise.all([
@@ -57,14 +86,6 @@ export default function FragebogenForm() {
         setCompanyName(Array.isArray(company) ? company[0]?.name ?? null : company?.name ?? null)
         rows = answerRows
       } else {
-        // Eigene Rollen. Staff sieht per RLS sonst alle Zuordnungen; ohne
-        // user_id würde ein fremdes Kundenprojekt als eigenes gelten.
-        const { data: roles } = await supabase
-          .from('user_project_roles')
-          .select('role, project_id')
-          .eq('user_id', user.id)
-
-        if (cancelled) return
         const access = resolveFragebogenAccess(roles, null)
         if (access.mode === 'preview') {
           setPreview(true)
@@ -91,6 +112,8 @@ export default function FragebogenForm() {
       }
       setPreview(false)
       setProjectId(targetProjectId)
+      setSubmitted(await loadSubmitted(targetProjectId))
+      if (cancelled) return
 
       const initial: Record<string, QuestionnaireAnswer> = {}
       for (const row of rows ?? []) {
@@ -135,8 +158,33 @@ export default function FragebogenForm() {
     )
   }
 
-  async function handleSave(next: Record<string, QuestionnaireAnswer>) {
+  if (submitted && !staffEditor) {
+    return (
+      <QuestionnaireReadonlyView
+        companyName={companyName}
+        backHref="/dashboard"
+        answers={answers}
+      />
+    )
+  }
+
+  async function handleSave(next: Record<string, QuestionnaireAnswer>, mode: 'draft' | 'final') {
     const supabase = createClient()
+
+    if (!staffEditor) {
+      const { data: submission, error: submissionError } = await supabase
+        .from('questionnaire_submissions')
+        .select('submitted_at')
+        .eq('project_id', projectId)
+        .maybeSingle()
+      if (!submissionError && submission?.submitted_at) {
+        return 'Der Fragebogen ist schon abgeschickt und kann nicht mehr geändert werden.'
+      }
+      if (!customerCanEditQuestionnaire(Boolean(submission?.submitted_at))) {
+        return 'Der Fragebogen ist schon abgeschickt und kann nicht mehr geändert werden.'
+      }
+    }
+
     const rows = QUESTIONNAIRE_QUESTIONS.map((question) => ({
       project_id: projectId,
       section: question.section,
@@ -150,6 +198,21 @@ export default function FragebogenForm() {
       .upsert(rows, { onConflict: 'project_id,question_key' })
 
     if (error) return 'Antworten konnten nicht gespeichert werden.'
+
+    if (!staffEditor && mode === 'final' && missingQuestions(next).length === 0) {
+      const { error: submitError } = await supabase.from('questionnaire_submissions').insert({
+        project_id: projectId,
+      })
+      if (submitError && submitError.code !== '23505') {
+        if (isMissingQuestionnaireSubmissionsTable(submitError)) {
+          return 'Antworten sind gespeichert. Die Sperre fehlt noch in der Datenbank.'
+        }
+        return 'Antworten sind gespeichert, der Fragebogen konnte aber nicht abgeschlossen werden.'
+      }
+      router.push('/dashboard')
+      router.refresh()
+    }
+
     return null
   }
 
@@ -157,9 +220,10 @@ export default function FragebogenForm() {
     <QuestionnaireWizard
       key={projectId}
       companyName={companyName}
-      backHref={projectParam ? `/admin/projekte/${projectParam}` : '/dashboard'}
+      backHref={staffEditor && projectParam ? `/admin/projekte/${projectParam}` : '/dashboard'}
       initialAnswers={answers}
       onSave={handleSave}
+      finalizeLabel={staffEditor ? 'Speichern' : 'Absenden'}
     />
   )
 }

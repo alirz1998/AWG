@@ -90,6 +90,7 @@ export function getClientNavItems(
   companyId?: string,
   showContentKalender = true,
   customerRole?: string | null,
+  questionnaireSubmitted = false,
 ): NavItem[] {
   const accountingOnly = customerRole === 'buchhaltung_kunde'
   const items: NavItem[] = [
@@ -115,9 +116,11 @@ export function getClientNavItems(
 
   if (!accountingOnly) {
     items.push({
-      label: 'Zielgruppenanalyse ausfüllen',
+      label: questionnaireSubmitted ? 'Fragebogen (ausgefüllt)' : 'Zielgruppenanalyse ausfüllen',
       href: `/fragebogen?project=${projectId}`,
-      description: 'Den Fragebogen zur Zielgruppenanalyse ausfüllen oder bearbeiten',
+      description: questionnaireSubmitted
+        ? 'Den abgeschickten Fragebogen nur ansehen'
+        : 'Den Fragebogen zur Zielgruppenanalyse ausfüllen oder bearbeiten',
     })
   }
 
@@ -186,6 +189,7 @@ export function getCustomerTabs(input: {
   showContentKalender: boolean
   projectId?: string
   companyId?: string
+  questionnaireSubmitted?: boolean
 }): AppTab[] {
   const projectQuery = input.projectId ? `?project=${input.projectId}` : ''
   const tabs: AppTab[] = [
@@ -199,7 +203,9 @@ export function getCustomerTabs(input: {
       href: input.companyId ? `/content-kalender?companyId=${input.companyId}` : '/content-kalender',
     })
   }
-  tabs.push({ id: 'fragebogen', label: 'Fragebogen', href: `/fragebogen${projectQuery}` })
+  if (!input.questionnaireSubmitted) {
+    tabs.push({ id: 'fragebogen', label: 'Fragebogen', href: `/fragebogen${projectQuery}` })
+  }
   tabs.push({ id: 'mehr', label: 'Mehr', href: '#mehr' })
   return tabs
 }
