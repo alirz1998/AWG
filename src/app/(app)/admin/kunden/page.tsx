@@ -6,6 +6,7 @@ import { isMissingMetricoolColumn } from '@/lib/content-kalender'
 import { userIsAwgStaff } from '@/lib/view-as-server'
 import { getAuthUser } from '@/lib/auth-session'
 import { btnPrimary, btnSecondary } from '@/lib/ui'
+import ChatUnreadBadge from '@/components/ChatUnreadBadge'
 
 export default async function AdminKundenPage() {
   const supabase = await createClient()
@@ -64,7 +65,10 @@ export default async function AdminKundenPage() {
           {companies.map((c) => (
             <li key={c.id} className="rounded-2xl border border-[var(--hairline)] bg-[var(--card)] p-4 text-sm">
               <Link href={`/admin/kunden/${c.id}`} className="block transition hover:brightness-110">
-                <p className="font-medium text-white">{c.name}</p>
+                <p className="flex items-center justify-between gap-3 font-medium text-white">
+                  <span>{c.name}</span>
+                  <ChatUnreadBadge companyId={c.id} />
+                </p>
                 {c.branche && <p className="text-[var(--muted)]">{c.branche}</p>}
                 <p className="text-[var(--muted-strong)]">
                   {c.kundennummer ? `Kundennummer: ${c.kundennummer}` : 'Keine Kundennummer vergeben'}

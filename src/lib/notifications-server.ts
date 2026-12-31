@@ -47,6 +47,58 @@ export async function requireNotificationStaff(): Promise<
   return { ok: true, userId: user.id }
 }
 
+export async function requireNotificationUser(): Promise<
+  { ok: true; userId: string; staff: boolean } | { ok: false; status: 401 | 403 }
+> {
+  const user = await getAuthUser()
+  if (!user) return { ok: false, status: 401 }
+  const roles = await getUserProjectRoles()
+  const staffRole = primaryStaffRole(roles)
+  if (staffRole === 'buchhaltung') return { ok: false, status: 403 }
+  const staff = staffRole === 'awg_admin' || staffRole === 'awg_team'
+  if (!staff && roles.every((row) => !row.project_id)) {
+    return { ok: false, status: 403 }
+  }
+  return { ok: true, userId: user.id, staff }
+}
+
+export async function notifyUsers(
+  userIds: string[],
+  notice: {
+    type: string
+    title: string
+    body: string | null
+    href: string | null
+    metadata: Record<string, unknown>
+    dedupeKey: string | null
+  },
+): Promise<void> {
+  const writer = serviceClientOrNull()
+  if (!writer || userIds.length === 0) return
+  const inserted = await insertNotifications(
+    writer,
+    userIds.map((userId) => ({
+      user_id: userId,
+      type: notice.type,
+      title: notice.title,
+      body: notice.body,
+      href: notice.href,
+      metadata: notice.metadata,
+      dedupe_key: notice.dedupeKey,
+    })),
+  )
+  if (!inserted.ok || inserted.rows.length === 0) return
+  await deliverPush(
+    writer,
+    inserted.rows.map((row) => row.userId),
+    {
+      title: notice.title,
+      body: notice.body ?? '',
+      href: notice.href ?? '/dashboard',
+    },
+  )
+}
+
 export async function listOwnNotifications(userId: string): Promise<{
   schemaReady: boolean
   notifications: NotificationRecord[]
