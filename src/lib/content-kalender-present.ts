@@ -6,7 +6,10 @@ import {
   postApprovalKey,
   postFallsInDateRange,
   shiftDateKey,
+  viennaDateKey,
   viennaMondayKey,
+  viennaMonthKey,
+  viennaTodayKey,
   type MetricoolPost,
   type MetricoolPostStatus,
   type PublicationClockPost,
@@ -267,4 +270,113 @@ export function channelLabel(network: string): string {
 function countLabel(count: number, period: string): string {
   const noun = count === 1 ? 'Beitrag' : 'Beiträge'
   return `${count} ${noun} ${period}`
+}
+
+/** Kurzer jüngerer Zeitraum für veröffentlichte Beiträge in der Liste. */
+export const LIST_PUBLISHED_RECENT_DAYS = 14
+
+export type ListSortMode = 'aktuell' | 'datum'
+
+export type CalendarListDay = {
+  day: string
+  posts: MetricoolPost[]
+}
+
+export type CalendarListPlan = {
+  sort: ListSortMode
+  /** Tage, die beim Öffnen oben stehen: heute und das Kommende bzw. der aktuelle Tag. */
+  leadDays: CalendarListDay[]
+  /** Kommende Tage unter dem aktuellen Block. */
+  followDays: CalendarListDay[]
+  /** Veröffentlichte bzw. spätere Tage, die oberhalb nachgeladen werden. */
+  aboveRecentDays: CalendarListDay[]
+  aboveOlderDays: CalendarListDay[]
+  /** Nur bei umgekehrter Sortierung: Veröffentlichte unterhalb, auf Wunsch. */
+  belowRecentDays: CalendarListDay[]
+  belowOlderDays: CalendarListDay[]
+}
+
+export function publishedRecentStartKey(now: Date = new Date()): string {
+  return shiftDateKey(viennaTodayKey(now), 1 - LIST_PUBLISHED_RECENT_DAYS)
+}
+
+export function compareCalendarPosts(a: MetricoolPost, b: MetricoolPost): number {
+  return a.dateTime.localeCompare(b.dateTime) || a.id.localeCompare(b.id)
+}
+
+export function groupPostsByViennaDay(posts: MetricoolPost[], descending = false): CalendarListDay[] {
+  const ordered = [...posts].sort((a, b) => {
+    const cmp = compareCalendarPosts(a, b)
+    return descending ? -cmp : cmp
+  })
+  const groups = new Map<string, MetricoolPost[]>()
+  for (const post of ordered) {
+    const day = viennaDateKey(post.dateTime)
+    const list = groups.get(day)
+    if (list) list.push(post)
+    else groups.set(day, [post])
+  }
+  return [...groups.entries()].map(([day, dayPosts]) => ({ day, posts: dayPosts }))
+}
+
+export function splitPublishedByRecentWindow(
+  published: MetricoolPost[],
+  now: Date = new Date(),
+  shortWindow = true,
+): { recent: MetricoolPost[]; older: MetricoolPost[] } {
+  if (!shortWindow) return { recent: published, older: [] }
+  const start = publishedRecentStartKey(now)
+  const recent: MetricoolPost[] = []
+  const older: MetricoolPost[] = []
+  for (const post of published) {
+    if (viennaDateKey(post.dateTime) >= start) recent.push(post)
+    else older.push(post)
+  }
+  // Ohne jungen Zeitraum wäre der erste Tipp sonst wirkungslos.
+  if (recent.length === 0 && older.length > 0) return { recent: older, older: [] }
+  return { recent, older }
+}
+
+/**
+ * Listenplan: Standard zeigt Aktuelles zuerst.
+ * Umgekehrt bleibt der aktuelle Tag oben, Späteres liegt darüber, Früheres darunter.
+ */
+export function buildCalendarListPlan(
+  posts: MetricoolPost[],
+  now: Date = new Date(),
+  sort: ListSortMode = 'aktuell',
+  month: string = viennaMonthKey(now),
+): CalendarListPlan {
+  const upcoming = upcomingPosts(posts, now)
+  const published = posts.filter((post) => isPublishedPost(post, now))
+  const shortWindow = month === viennaMonthKey(now)
+  const { recent, older } = splitPublishedByRecentWindow(published, now, shortWindow)
+  const upcomingDays = groupPostsByViennaDay(upcoming, false)
+
+  if (sort === 'aktuell') {
+    return {
+      sort,
+      leadDays: upcomingDays.slice(0, 1),
+      followDays: upcomingDays.slice(1),
+      aboveRecentDays: groupPostsByViennaDay(recent, false),
+      aboveOlderDays: groupPostsByViennaDay(older, false),
+      belowRecentDays: [],
+      belowOlderDays: [],
+    }
+  }
+
+  const laterUpcoming = upcomingDays.slice(1).flatMap((entry) => entry.posts)
+  return {
+    sort,
+    leadDays: upcomingDays.slice(0, 1),
+    followDays: [],
+    aboveRecentDays: groupPostsByViennaDay(laterUpcoming, true),
+    aboveOlderDays: [],
+    belowRecentDays: groupPostsByViennaDay(recent, true),
+    belowOlderDays: groupPostsByViennaDay(older, true),
+  }
+}
+
+export function calendarListPostIds(days: CalendarListDay[]): string[] {
+  return days.flatMap((entry) => entry.posts.map((post) => post.id))
 }
