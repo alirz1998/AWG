@@ -16,6 +16,8 @@ run_sql() {
 run_sql -f "${ROOT}/scripts/onboarding-db/standin.sql"
 run_sql -f "${ROOT}/supabase/migrations/customer_chat.sql"
 run_sql -f "${ROOT}/supabase/migrations/customer_chat.sql"
+run_sql -f "${ROOT}/supabase/migrations/chat_hide_conversations.sql"
+run_sql -f "${ROOT}/supabase/migrations/chat_hide_conversations.sql"
 run_sql -f "${ROOT}/scripts/customer-chat-db/seed.sql"
 run_sql -f "${ROOT}/scripts/customer-chat-db/assert.sql"
 

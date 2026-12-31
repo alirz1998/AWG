@@ -84,7 +84,6 @@ export default async function DashboardPage({
         <div className="mt-6 flex flex-wrap gap-2">
           <QuickAction href="/admin/kunden/neu" label="+ Kunde" />
           <QuickAction href="/admin/projekte/neu" label="+ Projekt" />
-          <QuickAction href="/chat" label="Chat" />
         </div>
 
         <section className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-3">
@@ -336,11 +335,6 @@ export default async function DashboardPage({
       )}
 
       <UpcomingSummary items={upcomingItems} />
-
-      <Link href="/chat" className={`${btnPrimary} mt-6 w-full`}>
-        Chat öffnen
-        <span aria-hidden="true" className="ml-2">→</span>
-      </Link>
 
       {await loadSetupChecklist().then((checklist) =>
         checklist ? <SetupChecklist checklist={checklist} /> : null,

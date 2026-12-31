@@ -1,4 +1,5 @@
 import { AppHeader, BottomTabBar } from '@/components/AppNav'
+import ChatFab from '@/components/ChatFab'
 import Footer from '@/components/Footer'
 import InstallGuide from '@/components/InstallGuide'
 import OnboardingContinueBar from '@/components/OnboardingContinueBar'
@@ -33,6 +34,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       ) : null}
       <main className="flex-1 pb-[calc(5.75rem+env(safe-area-inset-bottom))] lg:pb-0">{children}</main>
       <Footer />
+      <ChatFab
+        enabled={
+          shell.kind !== 'guest' &&
+          shell.kind !== 'buchhaltung' &&
+          !shell.viewAs &&
+          !(onboarding.force && onboarding.record && onboarding.record.step !== 'profile')
+        }
+      />
       <BottomTabBar shell={shell} />
       {onboarding.force && onboarding.record?.step === 'tour' ? (
         <TourCoachmark key={onboarding.record.tour_index} steps={onboarding.steps} index={onboarding.record.tour_index} />
