@@ -14,6 +14,10 @@ import {
   staffMayStartInternalChat,
   unreadChatCount,
   unreadCustomerConversationsByCompany,
+  canDeleteOwnNote,
+  canHideConversation,
+  conversationVisibleInInbox,
+  messagesAfterHide,
 } from '@/lib/customer-chat'
 
 const CUSTOMER_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -201,5 +205,69 @@ describe('chat unread and recipients', () => {
     assert.equal(parseChatBody('  Hallo  ').ok, true)
     assert.equal(parseChatBody('').ok, false)
     assert.equal(parseChatBody('x'.repeat(2001)).ok, false)
+  })
+})
+
+describe('chat hide and delete', () => {
+  it('blendet ein Gespräch nur für die eigene Liste aus', () => {
+    assert.equal(
+      canHideConversation({ userId: CUSTOMER_A, participantIds: [CUSTOMER_A, STAFF_1], kind: 'customer' }),
+      true,
+    )
+    assert.equal(
+      canHideConversation({ userId: CUSTOMER_B, participantIds: [CUSTOMER_A, STAFF_1], kind: 'customer' }),
+      false,
+    )
+    assert.equal(
+      canHideConversation({ userId: STAFF_1, participantIds: [STAFF_1], kind: 'note' }),
+      false,
+    )
+    assert.equal(conversationVisibleInInbox({ hiddenAt: null, lastMessageAt: '2026-12-31T10:00:00.000Z' }), true)
+    assert.equal(
+      conversationVisibleInInbox({
+        hiddenAt: '2026-12-31T11:00:00.000Z',
+        lastMessageAt: '2026-12-31T10:00:00.000Z',
+      }),
+      false,
+    )
+  })
+
+  it('lässt ein ausgeblendetes Gespräch bei neuer Nachricht wieder auftauchen und zeigt nur neue Texte', () => {
+    assert.equal(
+      conversationVisibleInInbox({
+        hiddenAt: '2026-12-31T11:00:00.000Z',
+        lastMessageAt: '2026-12-31T11:05:00.000Z',
+      }),
+      true,
+    )
+    assert.deepEqual(
+      messagesAfterHide(
+        [
+          { id: 'old', createdAt: '2026-12-31T10:00:00.000Z' },
+          { id: 'new', createdAt: '2026-12-31T11:05:00.000Z' },
+        ],
+        '2026-12-31T11:00:00.000Z',
+      ).map((row) => row.id),
+      ['new'],
+    )
+  })
+
+  it('löscht eine Notiz nur für den Ersteller und zählt ausgeblendete Gespräche nicht im Badge', () => {
+    assert.equal(canDeleteOwnNote({ userId: STAFF_1, participantIds: [STAFF_1], kind: 'note' }), true)
+    assert.equal(canDeleteOwnNote({ userId: STAFF_2, participantIds: [STAFF_1], kind: 'note' }), false)
+    assert.equal(canDeleteOwnNote({ userId: STAFF_1, participantIds: [STAFF_1, ADMIN_1], kind: 'internal' }), false)
+
+    const messages = [
+      { senderId: CUSTOMER_A, createdAt: '2026-12-31T10:00:00.000Z' },
+      { senderId: CUSTOMER_A, createdAt: '2026-12-31T12:00:00.000Z' },
+    ]
+    assert.equal(unreadChatCount(messages, null, STAFF_1, '2026-12-31T11:00:00.000Z'), 1)
+    assert.deepEqual(
+      unreadCustomerConversationsByCompany([
+        { kind: 'customer', companyId: COMPANY_A, unreadCount: 0 },
+        { kind: 'customer', companyId: COMPANY_A, unreadCount: 1 },
+      ]),
+      { [COMPANY_A]: 1 },
+    )
   })
 })

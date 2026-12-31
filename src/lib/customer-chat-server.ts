@@ -22,6 +22,10 @@ import {
   staffMayStartInternalChat,
   unreadChatCount,
   unreadCustomerConversationsByCompany,
+  canDeleteOwnNote,
+  canHideConversation,
+  conversationVisibleInInbox,
+  messagesAfterHide,
   type ChatConversationSummary,
   type ChatKind,
 } from '@/lib/customer-chat'
@@ -132,10 +136,17 @@ export async function listChatInbox(actor: ChatActor): Promise<{
   }
 
   const supabase = await createClient()
-  const mine = await supabase
+  const mineWithHide = await supabase
     .from('chat_participants')
-    .select('conversation_id, last_read_at, display_name')
+    .select('conversation_id, last_read_at, display_name, hidden_at')
     .eq('user_id', actor.userId)
+  const mine =
+    mineWithHide.error && (mineWithHide.error.message ?? '').toLowerCase().includes('hidden_at')
+      ? await supabase
+          .from('chat_participants')
+          .select('conversation_id, last_read_at, display_name')
+          .eq('user_id', actor.userId)
+      : mineWithHide
 
   if (mine.error) {
     if (isMissingChatSchema(mine.error)) {
@@ -167,9 +178,14 @@ export async function listChatInbox(actor: ChatActor): Promise<{
   ])
 
   const readAt = new Map<string, string | null>()
+  const hiddenAt = new Map<string, string | null>()
   for (const row of mine.data ?? []) {
     if (typeof row.conversation_id === 'string') {
       readAt.set(row.conversation_id, typeof row.last_read_at === 'string' ? row.last_read_at : null)
+      hiddenAt.set(
+        row.conversation_id,
+        'hidden_at' in row && typeof row.hidden_at === 'string' ? row.hidden_at : null,
+      )
     }
   }
 
@@ -200,7 +216,11 @@ export async function listChatInbox(actor: ChatActor): Promise<{
     const members = people.get(row.id) ?? []
     const counterpart = members.find((member) => member.userId !== actor.userId)
     const company = unwrapOne(row.companies as { name?: string } | { name?: string }[] | null)
-    const unreadCount = unreadChatCount(byConversation.get(row.id) ?? [], readAt.get(row.id) ?? null, actor.userId)
+    const hidden = hiddenAt.get(row.id) ?? null
+    const lastMessageAt = typeof row.last_message_at === 'string' ? row.last_message_at : null
+    if (!conversationVisibleInInbox({ hiddenAt: hidden, lastMessageAt })) continue
+    const visibleMessages = messagesAfterHide(byConversation.get(row.id) ?? [], hidden)
+    const unreadCount = unreadChatCount(visibleMessages, readAt.get(row.id) ?? null, actor.userId, hidden)
     summaries.push({
       id: row.id,
       kind: row.kind,
@@ -209,7 +229,7 @@ export async function listChatInbox(actor: ChatActor): Promise<{
       counterpartName:
         row.kind === 'note' ? 'Nur für mich' : counterpart?.displayName || (row.kind === 'internal' ? 'AWG' : 'Chat'),
       lastMessagePreview: typeof row.last_message_preview === 'string' ? row.last_message_preview : null,
-      lastMessageAt: typeof row.last_message_at === 'string' ? row.last_message_at : null,
+      lastMessageAt,
       unreadCount,
     })
   }
@@ -257,8 +277,8 @@ export async function loadChatThread(
     return { ok: false, status: 404, error: 'Unterhaltung nicht gefunden.' }
   }
 
-  const [{ data: participants }, { data: messageRows }, mine] = await Promise.all([
-    supabase.from('chat_participants').select('user_id, display_name, last_read_at').eq('conversation_id', conversationId),
+  const [participantsResult, { data: messageRows }, mineInitial] = await Promise.all([
+    supabase.from('chat_participants').select('user_id, display_name, last_read_at, hidden_at').eq('conversation_id', conversationId),
     supabase
       .from('chat_messages')
       .select('id, sender_id, sender_name, body, created_at')
@@ -267,11 +287,29 @@ export async function loadChatThread(
       .limit(CHAT_MESSAGE_LIMIT),
     supabase
       .from('chat_participants')
-      .select('last_read_at')
+      .select('last_read_at, hidden_at')
       .eq('conversation_id', conversationId)
       .eq('user_id', actor.userId)
       .maybeSingle(),
   ])
+  const mine =
+    mineInitial.error && (mineInitial.error.message ?? '').toLowerCase().includes('hidden_at')
+      ? await supabase
+          .from('chat_participants')
+          .select('last_read_at')
+          .eq('conversation_id', conversationId)
+          .eq('user_id', actor.userId)
+          .maybeSingle()
+      : mineInitial
+  const participants =
+    participantsResult.error && (participantsResult.error.message ?? '').toLowerCase().includes('hidden_at')
+      ? (
+          await supabase
+            .from('chat_participants')
+            .select('user_id, display_name, last_read_at')
+            .eq('conversation_id', conversationId)
+        ).data
+      : participantsResult.data
 
   const memberIds = (participants ?? [])
     .map((row) => (typeof row.user_id === 'string' ? row.user_id : ''))
@@ -282,8 +320,16 @@ export async function loadChatThread(
 
   const counterpart = (participants ?? []).find((row) => row.user_id !== actor.userId)
   const company = unwrapOne(conversation.data.companies as { name?: string } | { name?: string }[] | null)
+  const hidden =
+    mine.data && 'hidden_at' in mine.data && typeof mine.data.hidden_at === 'string' ? mine.data.hidden_at : null
   const messages: ChatMessageView[] = []
-  for (const row of messageRows ?? []) {
+  for (const row of messagesAfterHide(
+    (messageRows ?? []).map((item) => ({
+      ...item,
+      createdAt: typeof item.created_at === 'string' ? item.created_at : '',
+    })),
+    hidden,
+  )) {
     if (typeof row.id !== 'string' || typeof row.sender_id !== 'string' || typeof row.body !== 'string') continue
     messages.push({
       id: row.id,
@@ -315,6 +361,7 @@ export async function loadChatThread(
         messages.map((message) => ({ senderId: message.senderId, createdAt: message.createdAt })),
         typeof mine.data?.last_read_at === 'string' ? mine.data.last_read_at : null,
         actor.userId,
+        hidden,
       ),
     },
     messages,
@@ -648,4 +695,50 @@ export async function saveCompanyAssignees(
     if (inserted.error) return { ok: false, status: 500, error: 'Zuständige konnten nicht gespeichert werden.' }
   }
   return { ok: true }
+}
+
+export async function hideOrDeleteChatConversation(
+  actor: ChatActor,
+  conversationId: string,
+): Promise<{ ok: true; deleted: boolean } | { ok: false; status: number; error: string }> {
+  if (!isChatUuid(conversationId)) return { ok: false, status: 400, error: 'Die Unterhaltung fehlt.' }
+  if (actor.viewAsActive) return { ok: false, status: 403, error: 'In der Kunden-Ansicht wird nichts gelöscht.' }
+
+  const thread = await loadChatThread(actor, conversationId)
+  if (!thread.ok) return thread
+
+  const supabase = await createClient()
+  const { data: participants } = await supabase
+    .from('chat_participants')
+    .select('user_id')
+    .eq('conversation_id', conversationId)
+  const participantIds = (participants ?? [])
+    .map((row) => (typeof row.user_id === 'string' ? row.user_id : ''))
+    .filter(Boolean)
+
+  if (thread.conversation.kind === 'note') {
+    if (!canDeleteOwnNote({ userId: actor.userId, participantIds, kind: 'note' })) {
+      return { ok: false, status: 403, error: 'Nur deine eigene Notiz darf endgültig gelöscht werden.' }
+    }
+    const removed = await supabase.rpc('delete_own_chat_note', { p_conversation_id: conversationId })
+    if (removed.error) {
+      if (isMissingChatSchema(removed.error)) {
+        return { ok: false, status: 503, error: 'Das Löschen ist noch nicht eingerichtet.' }
+      }
+      return { ok: false, status: 400, error: removed.error.message || 'Die Notiz konnte nicht gelöscht werden.' }
+    }
+    return { ok: true, deleted: true }
+  }
+
+  if (!canHideConversation({ userId: actor.userId, participantIds, kind: thread.conversation.kind })) {
+    return { ok: false, status: 403, error: 'Du kannst nur deine eigenen Gespräche aus der Liste nehmen.' }
+  }
+  const hidden = await supabase.rpc('hide_chat_conversation', { p_conversation_id: conversationId })
+  if (hidden.error) {
+    if (isMissingChatSchema(hidden.error)) {
+      return { ok: false, status: 503, error: 'Das Löschen ist noch nicht eingerichtet.' }
+    }
+    return { ok: false, status: 400, error: hidden.error.message || 'Das Gespräch konnte nicht ausgeblendet werden.' }
+  }
+  return { ok: true, deleted: false }
 }

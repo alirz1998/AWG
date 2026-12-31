@@ -95,16 +95,60 @@ export function unreadChatCount(
   messages: { senderId: string; createdAt: string }[],
   lastReadAt: string | null,
   viewerId: string,
+  hiddenAt: string | null = null,
 ): number {
   const readAt = lastReadAt ? Date.parse(lastReadAt) : Number.NEGATIVE_INFINITY
+  const hidden = hiddenAt ? Date.parse(hiddenAt) : Number.NEGATIVE_INFINITY
+  const floor = Math.max(readAt, hidden)
   let count = 0
   for (const message of messages) {
     if (message.senderId === viewerId) continue
     const created = Date.parse(message.createdAt)
     if (Number.isNaN(created)) continue
-    if (created > readAt) count += 1
+    if (created > floor) count += 1
   }
   return count
+}
+
+export function conversationVisibleInInbox(input: {
+  hiddenAt: string | null
+  lastMessageAt: string | null
+}): boolean {
+  if (!input.hiddenAt) return true
+  if (!input.lastMessageAt) return false
+  const hidden = Date.parse(input.hiddenAt)
+  const last = Date.parse(input.lastMessageAt)
+  if (Number.isNaN(hidden) || Number.isNaN(last)) return false
+  return last > hidden
+}
+
+export function messagesAfterHide<T extends { createdAt: string }>(
+  messages: T[],
+  hiddenAt: string | null,
+): T[] {
+  if (!hiddenAt) return messages
+  const hidden = Date.parse(hiddenAt)
+  if (Number.isNaN(hidden)) return messages
+  return messages.filter((message) => {
+    const created = Date.parse(message.createdAt)
+    return !Number.isNaN(created) && created > hidden
+  })
+}
+
+export function canHideConversation(input: {
+  userId: string
+  participantIds: readonly string[]
+  kind: ChatKind
+}): boolean {
+  return input.kind !== 'note' && input.participantIds.includes(input.userId)
+}
+
+export function canDeleteOwnNote(input: {
+  userId: string
+  participantIds: readonly string[]
+  kind: ChatKind
+}): boolean {
+  return input.kind === 'note' && input.participantIds.length === 1 && input.participantIds[0] === input.userId
 }
 
 export function sortConversationsUnreadFirst<T extends { unreadCount: number; lastMessageAt: string | null }>(
@@ -248,7 +292,10 @@ export function isMissingChatSchema(error: { message?: string; code?: string } |
       message.includes('chat_messages') ||
       message.includes('chat_participants') ||
       message.includes('company_chat_assignees') ||
-      message.includes('start_chat_conversation')) &&
+      message.includes('start_chat_conversation') ||
+      message.includes('hide_chat_conversation') ||
+      message.includes('delete_own_chat_note') ||
+      message.includes('hidden_at')) &&
     (message.includes('does not exist') || message.includes('schema cache') || message.includes('could not find'))
   )
 }
