@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import CustomerBrandingForm from '@/components/CustomerBrandingForm'
 import OnboardingTour from '@/components/OnboardingTour'
 import type { OnboardingView } from '@/lib/onboarding-server'
 import { btnPrimary, btnSecondary, inputClass } from '@/lib/ui'
@@ -191,6 +192,12 @@ export default function OnboardingWizard({ initial }: { initial: OnboardingView 
             {busy ? 'Wird gespeichert...' : 'Weiter'}
           </button>
         </form>
+      ) : null}
+
+      {view.kind === 'customer' && step === 'profile' ? (
+        <div className="mt-4 rounded-3xl border border-[var(--hairline)] bg-[var(--card)] p-5">
+          <CustomerBrandingForm initialColors={[]} initialLink="" moodboardUrl={null} />
+        </div>
       ) : null}
 
       {step === 'tour' ? (

@@ -5,6 +5,7 @@ import { getDemoOverview } from '@/lib/demo-customer'
 import { loadPortalProject } from '@/lib/customer-portal'
 import { getDocuments } from '@/lib/project-overview'
 import { filterDocumentsByRole } from '@/lib/permissions'
+import { markSetupViewed } from '@/lib/setup-checklist-server'
 
 export default async function ProjektDokumentePage({
   searchParams,
@@ -16,6 +17,8 @@ export default async function ProjektDokumentePage({
   if (!loaded.ok) redirect('redirectTo' in loaded ? loaded.redirectTo : '/dashboard')
 
   const { project, preview, supabase, role } = loaded.portal
+  if (!preview) await markSetupViewed('document')
+
   const documents = filterDocumentsByRole(
     preview?.mode === 'demo' ? getDemoOverview(project.id).documents : await getDocuments(supabase, project.id),
     role === 'awg_staff' ? 'awg_admin' : role,

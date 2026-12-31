@@ -53,6 +53,16 @@ create index if not exists user_onboarding_company_idx
 alter table public.company_onboarding enable row level security;
 alter table public.user_onboarding enable row level security;
 
+alter table public.user_onboarding
+  add column if not exists document_viewed_at timestamptz;
+alter table public.user_onboarding
+  add column if not exists meeting_viewed_at timestamptz;
+
+alter table public.company_onboarding
+  add column if not exists moodboard_url text;
+alter table public.company_onboarding
+  add column if not exists moodboard_path text;
+
 create or replace function public.has_company_access(p_company_id uuid)
 returns boolean
 language sql
@@ -387,16 +397,102 @@ create policy "Kunden ersetzen eigenes Firmenlogo" on storage.objects
     and public.has_company_access(((storage.foldername(name))[2])::uuid)
   );
 
+create or replace function public.save_customer_branding(
+  p_colors jsonb,
+  p_moodboard_url text,
+  p_moodboard_path text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_company_id uuid;
+  v_url text := nullif(trim(coalesce(p_moodboard_url, '')), '');
+  v_path text := nullif(trim(coalesce(p_moodboard_path, '')), '');
+begin
+  if auth.uid() is null then
+    raise exception 'Nicht angemeldet.';
+  end if;
+
+  select company_id into v_company_id
+  from public.user_onboarding
+  where user_id = auth.uid()
+    and kind = 'customer';
+
+  if v_company_id is null then
+    select p.company_id into v_company_id
+    from public.user_project_roles upr
+    join public.projects p on p.id = upr.project_id
+    where upr.user_id = auth.uid()
+    limit 1;
+  end if;
+
+  if v_company_id is null or not public.has_company_access(v_company_id) then
+    raise exception 'Keine Berechtigung.';
+  end if;
+
+  if v_path is not null and v_path not like ('company-moodboard/' || v_company_id::text || '/%') then
+    raise exception 'Ungültiger Moodboard-Pfad.';
+  end if;
+
+  insert into public.company_onboarding (company_id, moodboard_url, moodboard_path, updated_at)
+  values (v_company_id, v_url, v_path, now())
+  on conflict (company_id) do update
+    set moodboard_url = case
+          when p_moodboard_url is null then public.company_onboarding.moodboard_url
+          else v_url
+        end,
+        moodboard_path = coalesce(v_path, public.company_onboarding.moodboard_path),
+        updated_at = now();
+
+  if to_regclass('public.brand_kits') is not null
+    and p_colors is not null
+    and jsonb_typeof(p_colors) = 'array'
+    and jsonb_array_length(p_colors) > 0 then
+    insert into public.brand_kits (company_id, colors, updated_at, updated_by)
+    values (v_company_id, p_colors, now(), auth.uid())
+    on conflict (company_id) do update
+      set colors = excluded.colors,
+          updated_at = now(),
+          updated_by = auth.uid();
+  end if;
+end;
+$$;
+
+drop policy if exists "Kunden sehen eigenes Moodboard im Storage" on storage.objects;
+create policy "Kunden sehen eigenes Moodboard im Storage" on storage.objects
+  for select
+  to authenticated
+  using (
+    bucket_id = 'documents'
+    and (storage.foldername(name))[1] = 'company-moodboard'
+    and public.has_company_access(((storage.foldername(name))[2])::uuid)
+  );
+
+drop policy if exists "Kunden laden eigenes Moodboard hoch" on storage.objects;
+create policy "Kunden laden eigenes Moodboard hoch" on storage.objects
+  for insert
+  to authenticated
+  with check (
+    bucket_id = 'documents'
+    and (storage.foldername(name))[1] = 'company-moodboard'
+    and public.has_company_access(((storage.foldername(name))[2])::uuid)
+  );
+
 revoke all on function public.has_company_access(uuid) from public;
 revoke all on function public.vienna_kundennummer(timestamptz) from public;
 revoke all on function public.assign_company_kundennummer(uuid) from public;
 revoke all on function public.save_onboarding_profile(text, text, text) from public;
 revoke all on function public.save_company_logo(text) from public;
+revoke all on function public.save_customer_branding(jsonb, text, text) from public;
 grant execute on function public.has_company_access(uuid) to authenticated;
 grant execute on function public.vienna_kundennummer(timestamptz) to authenticated;
 grant execute on function public.assign_company_kundennummer(uuid) to authenticated;
 grant execute on function public.save_onboarding_profile(text, text, text) to authenticated;
 grant execute on function public.save_company_logo(text) to authenticated;
+grant execute on function public.save_customer_branding(jsonb, text, text) to authenticated;
 
 revoke all on table public.company_onboarding from public;
 revoke all on table public.company_onboarding from anon;

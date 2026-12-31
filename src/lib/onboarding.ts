@@ -90,29 +90,32 @@ export function customerTourSteps(input: CustomerTourInput): TourStep[] {
     },
   ]
 
+  const calendarHref = input.companyId ? `/content-kalender?companyId=${input.companyId}` : '/content-kalender'
   if (input.showContentKalender && roleHasCapability(role, 'contentCalendar')) {
     steps.push({
       id: 'kalender',
       title: 'Content-Kalender',
-      body: 'Hier siehst du geplante Beiträge. Öffne einen Eintrag, um Text und Termin zu prüfen.',
-      href: input.companyId ? `/content-kalender?companyId=${input.companyId}` : '/content-kalender',
+      body: 'Hier siehst du die geplanten Beiträge zu deinem Projekt.',
+      href: calendarHref,
       openLabel: 'Kalender öffnen',
     })
   } else if (roleHasCapability(role, 'calendar') && input.serviceType && hasCalendar(input.serviceType)) {
     steps.push({
       id: 'kalender',
       title: 'Kalender',
-      body: 'Hier stehen die Termine zu deinem Projekt, zum Beispiel Dreh- oder Content-Termine.',
+      body: 'Hier stehen die Termine zu deinem Projekt.',
       href: `/projekt/kalender${projectQuery}`,
       openLabel: 'Kalender öffnen',
     })
-  } else if (roleHasCapability(role, 'deadlines')) {
+  }
+
+  if (input.showContentKalender && roleHasCapability(role, 'approvals')) {
     steps.push({
-      id: 'kalender',
-      title: 'Termine',
-      body: 'Hier siehst du Deadlines und den Zeitplan zu deinem Projekt.',
-      href: `/projekt/deadlines${projectQuery}`,
-      openLabel: 'Termine öffnen',
+      id: 'freigabe',
+      title: 'Freigabe',
+      body: 'Hier gibst du Beiträge frei oder wünschst eine Änderung.',
+      href: calendarHref,
+      openLabel: 'Freigabe öffnen',
     })
   }
 
@@ -120,11 +123,29 @@ export function customerTourSteps(input: CustomerTourInput): TourStep[] {
     steps.push({
       id: 'dokumente',
       title: 'Dokumente',
-      body: 'Hier liegen Angebote, Verträge und andere Dateien zu deinem Projekt. Du kannst sie öffnen und herunterladen.',
+      body: 'Hier öffnest und lädst du die Dateien zu deinem Projekt.',
       href: `/projekt/dokumente${projectQuery}`,
       openLabel: 'Dokumente öffnen',
     })
   }
+
+  if (roleHasCapability(role, 'projects')) {
+    steps.push({
+      id: 'projekte',
+      title: 'Projekte',
+      body: 'Hier siehst du den Stand deines Projekts.',
+      href: `/projekt${projectQuery}`,
+      openLabel: 'Projekte öffnen',
+    })
+  }
+
+  steps.push({
+    id: 'mehr',
+    title: 'Mehr',
+    body: 'Unter Mehr findest du dein Profil und kannst die Tour später neu starten.',
+    href: '/profil',
+    openLabel: 'Profil öffnen',
+  })
 
   return steps
 }
@@ -294,6 +315,8 @@ export function pathAllowedDuringOnboarding(pathname: string, record: Onboarding
   allowed.add('/projekt/kalender')
   allowed.add('/projekt/deadlines')
   allowed.add('/content-kalender')
+  allowed.add('/projekt')
+  allowed.add('/profil')
   allowed.add('/admin/dokumente')
   allowed.add('/admin/team')
   const path = pathname.split('?')[0] ?? pathname

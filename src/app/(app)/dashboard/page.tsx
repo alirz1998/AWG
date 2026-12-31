@@ -16,6 +16,8 @@ import UpcomingSummary, { type UpcomingItem } from '@/components/UpcomingSummary
 import EmptyState from '@/components/EmptyState'
 import QuickAction from '@/components/QuickAction'
 import { primaryCustomerRole, primaryStaffRole, roleHasCapability } from '@/lib/permissions'
+import SetupChecklist from '@/components/SetupChecklist'
+import { loadSetupChecklist } from '@/lib/setup-checklist-server'
 import { filterDocumentsByRole } from '@/lib/permissions'
 
 export default async function DashboardPage({
@@ -333,6 +335,10 @@ export default async function DashboardPage({
       )}
 
       <UpcomingSummary items={upcomingItems} />
+
+      {await loadSetupChecklist().then((checklist) =>
+        checklist ? <SetupChecklist checklist={checklist} /> : null,
+      )}
 
       <section className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-3">
         {roleHasCapability(visibleRole, 'projects') ? (

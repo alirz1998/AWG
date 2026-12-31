@@ -5,6 +5,7 @@ import { getDemoOverview } from '@/lib/demo-customer'
 import { loadPortalProject } from '@/lib/customer-portal'
 import { getMeetings } from '@/lib/project-overview'
 import { portalCan } from '@/lib/customer-portal'
+import { markSetupViewed } from '@/lib/setup-checklist-server'
 
 export default async function ProjektMeetingsPage({
   searchParams,
@@ -18,6 +19,7 @@ export default async function ProjektMeetingsPage({
   if (!portalCan(loaded.portal, 'meetings')) redirect('/dashboard')
 
   const { project, preview, supabase } = loaded.portal
+  if (!preview) await markSetupViewed('meeting')
   const meetings =
     preview?.mode === 'demo' ? getDemoOverview(project.id).meetings : await getMeetings(supabase, project.id)
 

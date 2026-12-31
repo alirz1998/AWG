@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import CompanyLogoLater from '@/components/CompanyLogoLater'
+import CustomerBrandingForm from '@/components/CustomerBrandingForm'
 import ProfilForm from '@/components/ProfilForm'
 import { DEMO_PROFILE } from '@/lib/demo-customer'
 import { getUserProjectRoles, unwrapOne } from '@/lib/auth-session'
@@ -34,6 +35,9 @@ export default async function ProfilPage() {
   const roles = await getUserProjectRoles()
   const showLogo = !viewAs && !primaryStaffRole(roles) && Boolean(primaryCustomerRole(roles))
   let logoUrl: string | null = null
+  let brandColors: string[] = []
+  let moodboardLink = ''
+  let moodboardUrl: string | null = null
   if (showLogo) {
     const company = unwrapOne(unwrapOne(roles.find((row) => row.project_id)?.projects)?.companies)
     if (company?.id) {
@@ -43,6 +47,25 @@ export default async function ProfilPage() {
         logoUrl = signed.data?.signedUrl ?? null
       } else if (logo.error && !missingOnboardingSchema(logo.error)) {
         logoUrl = null
+      }
+      const kit = await supabase.from('brand_kits').select('colors').eq('company_id', company.id).maybeSingle()
+      if (!kit.error && Array.isArray(kit.data?.colors)) {
+        brandColors = kit.data.colors
+          .map((item: { hex?: string }) => (typeof item?.hex === 'string' ? item.hex : ''))
+          .filter(Boolean)
+          .slice(0, 3)
+      }
+      const branding = await supabase
+        .from('company_onboarding')
+        .select('moodboard_url, moodboard_path')
+        .eq('company_id', company.id)
+        .maybeSingle()
+      if (!branding.error) {
+        moodboardLink = typeof branding.data?.moodboard_url === 'string' ? branding.data.moodboard_url : ''
+        if (typeof branding.data?.moodboard_path === 'string') {
+          const signed = await supabase.storage.from('documents').createSignedUrl(branding.data.moodboard_path, 60 * 10)
+          moodboardUrl = signed.data?.signedUrl ?? null
+        }
       }
     }
   }
@@ -63,6 +86,7 @@ export default async function ProfilPage() {
       {showLogo ? (
         <div className="mx-auto max-w-lg px-4 pb-8 sm:px-8">
           <CompanyLogoLater initialUrl={logoUrl} />
+          <CustomerBrandingForm initialColors={brandColors} initialLink={moodboardLink} moodboardUrl={moodboardUrl} />
         </div>
       ) : null}
     </>

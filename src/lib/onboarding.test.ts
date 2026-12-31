@@ -132,6 +132,34 @@ describe('role-appropriate tour steps', () => {
     })
     assert.equal(steps.some((step) => step.id === 'kalender'), false)
     assert.equal(steps.some((step) => step.id === 'dokumente'), true)
+    assert.equal(steps.some((step) => step.id === 'freigabe'), false)
+    assert.equal(steps.some((step) => step.id === 'projekte'), false)
+  })
+
+  it('orders customer tour steps and skips areas the role cannot open', () => {
+    const full = customerTourSteps({
+      role: 'geschaeftsfuehrer',
+      projectId: 'proj-1',
+      companyId: 'comp-1',
+      serviceType: 'social_media',
+      showContentKalender: true,
+    })
+    assert.deepEqual(
+      full.map((step) => step.id),
+      ['uebersicht', 'kalender', 'freigabe', 'dokumente', 'projekte', 'mehr'],
+    )
+
+    const noCalendar = customerTourSteps({
+      role: 'buchhaltung_kunde',
+      projectId: 'proj-1',
+      companyId: 'comp-1',
+      serviceType: 'social_media',
+      showContentKalender: true,
+    })
+    assert.deepEqual(
+      noCalendar.map((step) => step.id),
+      ['uebersicht', 'dokumente', 'mehr'],
+    )
   })
 })
 
