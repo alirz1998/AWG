@@ -14,6 +14,8 @@ import { rolesHaveCapability } from '@/lib/permissions'
 import { duplicateKundennummerHint } from '@/lib/kundennummer'
 import CompanyChatAssignees from '@/components/CompanyChatAssignees'
 import ChatUnreadBadge from '@/components/ChatUnreadBadge'
+import QuestionnaireUnlockButton from '@/components/QuestionnaireUnlockButton'
+import { loadQuestionnaireSubmissionsByProject } from '@/lib/questionnaire-status-server'
 
 export default async function AdminKundeDetailPage({
   params,
@@ -55,6 +57,11 @@ export default async function AdminKundeDetailPage({
   if (!company) {
     notFound()
   }
+
+  const questionnaireSubmitted = await loadQuestionnaireSubmissionsByProject(
+    supabase,
+    (projects ?? []).map((project) => project.id),
+  )
 
   const metricoolBlogId =
     metricoolReady && 'metricool_blog_id' in company && typeof company.metricool_blog_id === 'string'
@@ -132,14 +139,24 @@ export default async function AdminKundeDetailPage({
       ) : (
         <ul className="space-y-2">
           {projects.map((p) => (
-            <li key={p.id}>
+            <li key={p.id} className="rounded-2xl bg-[var(--card)] p-4 text-sm">
               <Link
                 href={`/admin/projekte/${p.id}`}
-                className="block rounded-2xl bg-[var(--card)] p-4 text-sm transition active:scale-[0.98] hover:brightness-110 active:brightness-95"
+                className="block transition active:scale-[0.98] hover:brightness-110 active:brightness-95"
               >
                 <p className="font-medium">{SERVICE_LABELS[p.service_type] ?? p.service_type}</p>
                 <p className="text-white/60">{PROJECT_STATUS_LABELS[p.status] ?? p.status}</p>
               </Link>
+              {isStaff ? (
+                questionnaireSubmitted[p.id] ? (
+                  <QuestionnaireUnlockButton
+                    projectId={p.id}
+                    projectLabel={SERVICE_LABELS[p.service_type] ?? p.service_type}
+                  />
+                ) : (
+                  <p className="mt-2 text-xs text-[var(--muted)]">Fragebogen noch nicht abgeschickt.</p>
+                )
+              ) : null}
             </li>
           ))}
         </ul>

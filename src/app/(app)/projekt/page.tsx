@@ -3,6 +3,7 @@ import Link from 'next/link'
 import ProjectDataSections from '@/components/ProjectDataSections'
 import { loadPortalProject, loadProjectContent, portalCan } from '@/lib/customer-portal'
 import { SERVICE_LABELS } from '@/lib/labels'
+import { loadQuestionnaireSubmitted } from '@/lib/questionnaire-status-server'
 
 export default async function ProjektPage({
   searchParams,
@@ -17,6 +18,9 @@ export default async function ProjektPage({
 
   const { project, projects } = loaded.portal
   const content = await loadProjectContent(loaded.portal)
+  const questionnaireSubmitted = loaded.portal.preview?.mode === 'demo'
+    ? false
+    : await loadQuestionnaireSubmitted(loaded.portal.supabase, project.id)
 
   return (
     <div className="mx-auto max-w-2xl p-8">
@@ -75,6 +79,7 @@ export default async function ProjektPage({
         meetings={content.meetings}
         showCredentials={portalCan(loaded.portal, 'credentials')}
         showQuestionnaire={portalCan(loaded.portal, 'questionnaire')}
+        questionnaireSubmitted={questionnaireSubmitted}
         showLinks={portalCan(loaded.portal, 'links')}
         showDeadlinesSection={portalCan(loaded.portal, 'deadlines')}
         showCalendarSection={portalCan(loaded.portal, 'calendar')}

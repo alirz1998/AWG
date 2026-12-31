@@ -50,6 +50,7 @@ export function tabsForPortal(input: {
   projectId?: string | null
   companyId?: string | null
   customerRole?: string | null
+  questionnaireSubmitted?: boolean
 }): AppTab[] {
   if (input.kind === 'buchhaltung') return getBuchhaltungTabs()
   if (input.kind === 'staff') return getStaffTabs(true)
@@ -59,6 +60,7 @@ export function tabsForPortal(input: {
     showContentKalender: accountingCustomer ? false : input.showContentKalender,
     projectId: input.projectId ?? undefined,
     companyId: input.companyId ?? undefined,
+    questionnaireSubmitted: Boolean(input.questionnaireSubmitted),
   }).filter((tab) => !(accountingCustomer && tab.id === 'fragebogen'))
 }
 
@@ -69,6 +71,7 @@ export function desktopLinksForPortal(input: {
   companyId?: string | null
   staffRole?: string | null
   customerRole?: string | null
+  questionnaireSubmitted?: boolean
 }): MoreLink[] {
   if (input.kind === 'buchhaltung') return [{ label: 'Buchhaltung', href: '/admin/buchhaltung' }]
   if (input.kind === 'staff') {
@@ -87,12 +90,22 @@ export function desktopLinksForPortal(input: {
   ]
   if (input.customerRole !== 'buchhaltung_kunde') {
     links.push({ label: 'Chat', href: '/chat' })
+    if (input.questionnaireSubmitted) {
+      links.push({
+        label: 'Fragebogen (ausgefüllt)',
+        href: input.projectId ? `/fragebogen?project=${input.projectId}` : '/fragebogen',
+      })
+    }
     links.push({ label: 'Kalender abonnieren', href: '/kalender-abo' })
   }
   return links
 }
 
-export function moreLinksForPortal(kind: PortalKind, staffRole?: string | null): MoreLink[] {
+export function moreLinksForPortal(
+  kind: PortalKind,
+  staffRole?: string | null,
+  extras?: { questionnaireSubmitted?: boolean; projectId?: string | null; customerRole?: string | null },
+): MoreLink[] {
   if (kind === 'buchhaltung' || kind === 'guest') return []
   if (kind === 'staff') {
     return STAFF_MORE_LINKS.filter((link) => {
@@ -101,6 +114,15 @@ export function moreLinksForPortal(kind: PortalKind, staffRole?: string | null):
       if (link.href.startsWith('/onboarding') && staffRole === 'buchhaltung') return false
       return true
     })
+  }
+  if (extras?.questionnaireSubmitted && extras.customerRole !== 'buchhaltung_kunde') {
+    const projectQuery = extras.projectId ? `?project=${extras.projectId}` : ''
+    const [chatLink, ...rest] = CUSTOMER_MORE_LINKS
+    return [
+      ...(chatLink ? [chatLink] : []),
+      { label: 'Fragebogen (ausgefüllt)', href: `/fragebogen${projectQuery}` },
+      ...rest,
+    ]
   }
   return CUSTOMER_MORE_LINKS
 }

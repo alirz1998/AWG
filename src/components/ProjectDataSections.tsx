@@ -23,6 +23,7 @@ export default function ProjectDataSections({
   editable,
   showCredentials = true,
   showQuestionnaire = true,
+  questionnaireSubmitted = false,
   showLinks = true,
   showDeadlinesSection = true,
   showCalendarSection = true,
@@ -40,6 +41,7 @@ export default function ProjectDataSections({
   editable?: boolean
   showCredentials?: boolean
   showQuestionnaire?: boolean
+  questionnaireSubmitted?: boolean
   showLinks?: boolean
   showDeadlinesSection?: boolean
   showCalendarSection?: boolean
@@ -78,7 +80,11 @@ export default function ProjectDataSections({
               href={`/fragebogen?project=${projectId}`}
               className="mx-auto block w-fit rounded-full bg-[var(--field)] px-4 py-2 text-sm font-medium text-white transition active:scale-95 active:brightness-90"
             >
-              Zielgruppenanalyse bearbeiten
+              {editable
+                ? 'Zielgruppenanalyse bearbeiten'
+                : questionnaireSubmitted
+                  ? 'Fragebogen ansehen'
+                  : 'Zielgruppenanalyse bearbeiten'}
             </Link>
             <QuestionnaireAnswerList answers={questionnaireAnswers} />
           </div>

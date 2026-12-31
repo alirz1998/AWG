@@ -11,6 +11,7 @@ import {
 import { primaryCustomerRole, primaryStaffRole, type CustomerRole, type StaffRole } from '@/lib/permissions'
 import { getStaffShell, userIsAwgStaff, type StaffCompanyOption } from '@/lib/view-as-server'
 import type { ViewAsState } from '@/lib/view-as'
+import { loadQuestionnaireSubmitted } from '@/lib/questionnaire-status-server'
 
 export type { PortalKind }
 
@@ -25,6 +26,7 @@ export type PortalShell = {
   companyId: string | null
   staffRole: StaffRole | null
   customerRole: CustomerRole | null
+  questionnaireSubmitted: boolean
 }
 
 const EMPTY_SHELL: PortalShell = {
@@ -38,6 +40,7 @@ const EMPTY_SHELL: PortalShell = {
   companyId: null,
   staffRole: null,
   customerRole: null,
+  questionnaireSubmitted: false,
 }
 
 export const getPortalShell = cache(async (): Promise<PortalShell> => {
@@ -61,6 +64,10 @@ export const getPortalShell = cache(async (): Promise<PortalShell> => {
     const shell = await getStaffShell()
     const viewAs = shell?.viewAs ?? null
     const firstProject = viewAs?.projects[0]
+    const questionnaireSubmitted =
+      viewAs && viewAs.mode !== 'demo' && firstProject?.id
+        ? await loadQuestionnaireSubmitted(supabase, firstProject.id)
+        : false
     return {
       kind: resolvePortalKind({
         authenticated: true,
@@ -77,6 +84,7 @@ export const getPortalShell = cache(async (): Promise<PortalShell> => {
       companyId: viewAs?.companyId ?? null,
       staffRole: primaryStaffRole(roles) ?? 'awg_team',
       customerRole: viewAs ? 'geschaeftsfuehrer' : null,
+      questionnaireSubmitted,
     }
   }
 
@@ -95,12 +103,15 @@ export const getPortalShell = cache(async (): Promise<PortalShell> => {
       companyId: null,
       staffRole: 'buchhaltung',
       customerRole: null,
+      questionnaireSubmitted: false,
     }
   }
 
   const first = projectRoles[0]
   const project = unwrapOne(first?.projects)
   const company = unwrapOne(project?.companies)
+  const projectId = first?.project_id ?? project?.id ?? null
+  const questionnaireSubmitted = await loadQuestionnaireSubmitted(supabase, projectId)
 
   return {
     kind: resolvePortalKind({
@@ -114,9 +125,10 @@ export const getPortalShell = cache(async (): Promise<PortalShell> => {
     companies: [],
     showContentKalender,
     badge: company?.kundennummer ?? null,
-    projectId: first?.project_id ?? project?.id ?? null,
+    projectId,
     companyId: company?.id ?? null,
     staffRole: null,
     customerRole: primaryCustomerRole(roles),
+    questionnaireSubmitted,
   }
 })

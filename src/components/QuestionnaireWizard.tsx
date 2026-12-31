@@ -277,12 +277,14 @@ export default function QuestionnaireWizard({
   initialAnswers,
   onSave,
   preview = false,
+  finalizeLabel = 'Speichern',
 }: {
   companyName: string | null
   backHref: string
   initialAnswers: Record<string, QuestionnaireAnswer>
-  onSave: (answers: Record<string, QuestionnaireAnswer>) => Promise<string | null>
+  onSave: (answers: Record<string, QuestionnaireAnswer>, mode: 'draft' | 'final') => Promise<string | null>
   preview?: boolean
+  finalizeLabel?: string
 }) {
   const [answers, setAnswers] = useState(initialAnswers)
   const [step, setStep] = useState(() => firstOpenSectionIndex(initialAnswers))
@@ -381,7 +383,7 @@ export default function QuestionnaireWizard({
     setSaving(true)
     setStatus(null)
     try {
-      const error = await onSave(answers)
+      const error = await onSave(answers, mode)
       if (error) {
         setStatus({ tone: 'error', text: error })
         return
@@ -533,7 +535,7 @@ export default function QuestionnaireWizard({
               disabled={saving}
               className="flex-1 rounded-full bg-[var(--cta)] px-4 py-3 text-sm font-medium text-[var(--cta-text)] transition active:scale-95 disabled:opacity-50"
             >
-              {saving ? 'Wird gespeichert...' : 'Speichern'}
+              {saving ? 'Wird gespeichert...' : finalizeLabel}
             </button>
           )}
         </div>
