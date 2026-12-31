@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server'
-import { loadChatThread, markChatRead, requireChatActor, sendChatMessage } from '@/lib/customer-chat-server'
+import {
+  hideOrDeleteChatConversation,
+  loadChatThread,
+  markChatRead,
+  requireChatActor,
+  sendChatMessage,
+} from '@/lib/customer-chat-server'
 import { clientIp, rateLimit } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
@@ -48,4 +54,26 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ error: sent.error }, { status: sent.status, headers: PRIVATE })
   }
   return NextResponse.json({ message: sent.message }, { headers: PRIVATE })
+}
+
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+  const access = await requireChatActor()
+  if (!access.ok) {
+    return NextResponse.json({ error: access.error }, { status: access.status, headers: PRIVATE })
+  }
+
+  const burst = rateLimit(`chat-hide:${access.actor.userId}:${clientIp(request)}`, 20, 60_000)
+  if (!burst.ok) {
+    return NextResponse.json(
+      { error: 'Zu viele Löschversuche. Bitte warte einen Moment.' },
+      { status: 429, headers: { ...PRIVATE, 'Retry-After': String(burst.retryAfterSec) } },
+    )
+  }
+
+  const { id } = await context.params
+  const removed = await hideOrDeleteChatConversation(access.actor, id)
+  if (!removed.ok) {
+    return NextResponse.json({ error: removed.error }, { status: removed.status, headers: PRIVATE })
+  }
+  return NextResponse.json({ ok: true, deleted: removed.deleted }, { headers: PRIVATE })
 }

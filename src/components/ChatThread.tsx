@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { formatNotificationTime } from '@/lib/notifications'
 import { CHAT_MESSAGE_MAX, type ChatConversationSummary } from '@/lib/customer-chat'
-import { btnPrimary } from '@/lib/ui'
+import { btnPrimary, btnSecondary } from '@/lib/ui'
 
 type Message = {
   id: string
@@ -15,11 +16,13 @@ type Message = {
 }
 
 export default function ChatThread({ conversationId }: { conversationId: string }) {
+  const router = useRouter()
   const [conversation, setConversation] = useState<ChatConversationSummary | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -78,6 +81,24 @@ export default function ChatThread({ conversationId }: { conversationId: string 
     }
   }
 
+  async function removeConversation() {
+    setBusy(true)
+    setError(null)
+    try {
+      const response = await fetch(`/api/chat/${conversationId}`, { method: 'DELETE' })
+      const payload = (await response.json().catch(() => null)) as { error?: unknown } | null
+      if (!response.ok) {
+        setError(typeof payload?.error === 'string' ? payload.error : 'Das Gespräch konnte nicht gelöscht werden.')
+        return
+      }
+      router.push('/chat')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const note = conversation?.kind === 'note'
+
   return (
     <div className="flex min-h-[calc(100dvh-9rem)] flex-col">
       <div className="border-b border-[var(--hairline)] px-4 py-3">
@@ -94,6 +115,35 @@ export default function ChatThread({ conversationId }: { conversationId: string 
                 ? 'Nur für mich'
                 : ''}
         </p>
+        {conversation ? (
+          <div className="mt-3">
+            {confirmDelete ? (
+              <div className="rounded-2xl border border-[var(--hairline)] bg-[var(--card)] p-3">
+                <p className="text-sm text-white">
+                  {note
+                    ? 'Diese Notiz wird endgültig gelöscht.'
+                    : 'Das Gespräch verschwindet nur aus deiner Liste. Die andere Person behält den Verlauf.'}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" className={btnPrimary} onClick={() => void removeConversation()} disabled={busy}>
+                    {note ? 'Endgültig löschen' : 'Aus meiner Liste nehmen'}
+                  </button>
+                  <button type="button" className={btnSecondary} onClick={() => setConfirmDelete(false)} disabled={busy}>
+                    Abbrechen
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="text-xs text-[var(--muted)] underline underline-offset-4 hover:text-white"
+                onClick={() => setConfirmDelete(true)}
+              >
+                Gespräch löschen
+              </button>
+            )}
+          </div>
+        ) : null}
       </div>
 
       <div ref={scroller} className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
