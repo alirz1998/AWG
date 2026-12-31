@@ -43,7 +43,10 @@ function isActive(pathname: string, href: string, id: AppTab['id']): boolean {
 }
 
 function moreIsActive(pathname: string, links: MoreLink[]): boolean {
-  return links.some((link) => pathname === link.href || pathname.startsWith(`${link.href}/`))
+  return links.some((link) => {
+    const path = pathOnly(link.href)
+    return pathname === path || pathname.startsWith(`${path}/`)
+  })
 }
 
 function TabIcon({ id, className }: { id: AppTab['id']; className?: string }) {
@@ -71,7 +74,11 @@ function tabsFor(shell: PortalShell): AppTab[] {
 }
 
 function moreLinksFor(shell: PortalShell): MoreLink[] {
-  return moreLinksForPortal(shell.kind, shell.staffRole)
+  return moreLinksForPortal(shell.kind, shell.staffRole, {
+    questionnaireSubmitted: shell.questionnaireSubmitted,
+    projectId: shell.projectId,
+    customerRole: shell.customerRole,
+  })
 }
 
 function desktopLinksFor(shell: PortalShell): MoreLink[] {
