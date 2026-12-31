@@ -10,7 +10,7 @@ import { btnPrimary, btnSecondary, inputClass } from '@/lib/ui'
 
 export default function OnboardingWizard({ initial }: { initial: OnboardingView }) {
   const router = useRouter()
-  const [view] = useState(initial)
+  const view = initial
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const record = view.record

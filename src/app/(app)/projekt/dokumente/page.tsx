@@ -29,7 +29,7 @@ export default async function ProjektDokumentePage({
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <p className="text-sm text-white/70">{project.companyName}</p>
-          <h1 className="text-2xl font-light">Dokumente</h1>
+          <h1 className="text-2xl font-light" data-tour="dokumente">Dokumente</h1>
         </div>
         <Link
           href={`/dashboard?project=${project.id}`}

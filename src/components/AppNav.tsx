@@ -111,6 +111,7 @@ export function AppHeader({
               <Link
                 key={link.href}
                 href={link.href}
+                data-tour={link.href === '/dashboard' ? 'uebersicht' : link.href.startsWith('/content-kalender') ? 'kalender' : link.href.startsWith('/admin/dokumente') ? 'dokumente' : link.href.startsWith('/admin/team') ? 'team' : link.href.startsWith('/projekt') ? 'projekte' : undefined}
                 aria-current={active ? 'page' : undefined}
                 className={`inline-flex min-h-10 items-center px-2.5 text-sm transition ${
                   active ? 'font-medium text-white underline decoration-white underline-offset-8' : 'text-[var(--muted)] hover:text-white'
@@ -222,6 +223,7 @@ export function BottomTabBar({ shell }: { shell: PortalShell }) {
                 <li key={tab.id}>
                   <button
                     type="button"
+                    data-tour="mehr"
                     className={`${className} w-full`}
                     aria-expanded={open}
                     aria-controls={sheetId}

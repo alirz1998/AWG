@@ -18,7 +18,7 @@ export default async function AdminTeamPage() {
       </Link>
       <div className="mb-6 mt-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-light">Team</h1>
+          <h1 className="text-2xl font-light" data-tour="team">Team</h1>
           <p className="mt-2 text-sm text-white/60">
             AWG-Mitarbeiter und offene Team-Einladungen. Kunden lädst du unter Kunden → Person einladen ein.
           </p>

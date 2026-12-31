@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Die Angaben konnten nicht gelesen werden.' }, { status: 400 })
   }
   const action = body && typeof body === 'object' && 'action' in body ? (body as { action?: unknown }).action : null
-  if (action !== 'advance' && action !== 'skip' && action !== 'restart' && action !== 'resume') {
+  if (action !== 'advance' && action !== 'back' && action !== 'skip' && action !== 'restart' && action !== 'resume') {
     return NextResponse.json({ error: 'Unbekannte Aktion.' }, { status: 400 })
   }
   const result = await saveOnboardingProgress(action)

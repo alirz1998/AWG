@@ -103,7 +103,7 @@ function DokumenteForm() {
       </Link>
       <div className="mb-6 mt-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-light">Dokumente</h1>
+          <h1 className="text-2xl font-light" data-tour="dokumente">Dokumente</h1>
           <p className="mt-2 text-sm text-white/70">
             Dokument scannen oder als PDF hochladen und einem Projekt zuordnen.
           </p>

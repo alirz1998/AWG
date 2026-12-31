@@ -40,6 +40,7 @@ export default function ChatFab({ enabled }: { enabled: boolean }) {
   return (
     <Link
       href="/chat"
+      data-tour="chat"
       aria-label={badge ? `Chat, ${count} ungelesen` : 'Chat'}
       className="fixed right-4 z-40 inline-flex h-14 w-14 items-center justify-center rounded-full border border-[var(--hairline)] bg-[var(--card)] text-white shadow-lg transition hover:bg-[var(--card-alt)] bottom-[calc(5.5rem+env(safe-area-inset-bottom))] lg:bottom-6 lg:right-6"
     >

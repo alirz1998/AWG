@@ -88,7 +88,7 @@ describe('role-appropriate tour steps', () => {
     const steps = teamTourSteps({ staffRole: 'awg_team' })
     assert.deepEqual(
       steps.map((step) => step.id),
-      ['uebersicht', 'kalender', 'dokumente'],
+      ['uebersicht', 'kalender', 'dokumente', 'chat'],
     )
     assert.equal(steps.some((step) => step.href.startsWith('/admin/team')), false)
   })
@@ -96,6 +96,7 @@ describe('role-appropriate tour steps', () => {
   it('adds team management only for admins', () => {
     const steps = teamTourSteps({ staffRole: 'awg_admin' })
     assert.equal(steps.some((step) => step.href === '/admin/team'), true)
+    assert.equal(steps.at(-1)?.id, 'chat')
   })
 
   it('does not start a team tour for buchhaltung', () => {
@@ -146,7 +147,7 @@ describe('role-appropriate tour steps', () => {
     })
     assert.deepEqual(
       full.map((step) => step.id),
-      ['uebersicht', 'kalender', 'freigabe', 'dokumente', 'projekte', 'mehr'],
+      ['uebersicht', 'kalender', 'freigabe', 'dokumente', 'projekte', 'mehr', 'chat'],
     )
 
     const noCalendar = customerTourSteps({
@@ -158,8 +159,9 @@ describe('role-appropriate tour steps', () => {
     })
     assert.deepEqual(
       noCalendar.map((step) => step.id),
-      ['uebersicht', 'dokumente', 'mehr'],
+      ['uebersicht', 'dokumente', 'mehr', 'chat'],
     )
+    assert.equal(full.find((step) => step.id === 'chat')?.body, 'Hier schreibst du uns direkt.')
   })
 })
 

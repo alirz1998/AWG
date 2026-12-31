@@ -341,7 +341,7 @@ export async function enforceOnboardingGate(): Promise<void> {
   redirect('/onboarding')
 }
 
-export async function saveOnboardingProgress(action: 'advance' | 'skip' | 'restart' | 'resume'): Promise<
+export async function saveOnboardingProgress(action: 'advance' | 'back' | 'skip' | 'restart' | 'resume'): Promise<
   { ok: true; record: OnboardingRecord } | { ok: false; error: string; status: number }
 > {
   const user = await getAuthUser()

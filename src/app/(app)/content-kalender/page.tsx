@@ -153,7 +153,17 @@ async function ContentKalenderPageInner({
   }
 
   return (
-    <ContentKalender payload={loaded.payload} ansicht={ansicht} week={monday} hinweis={params.hinweis ?? null} />
+    <div>
+      <div className="mx-auto max-w-3xl px-3 pt-4 sm:px-8">
+        <h1 className="text-2xl font-light" data-tour="kalender">
+          Content-Kalender
+        </h1>
+        <p className="mt-1 text-sm text-[var(--muted)]" data-tour="freigabe">
+          Beiträge freigeben oder eine Änderung wünschen.
+        </p>
+      </div>
+      <ContentKalender payload={loaded.payload} ansicht={ansicht} week={monday} hinweis={params.hinweis ?? null} />
+    </div>
   )
 }
 

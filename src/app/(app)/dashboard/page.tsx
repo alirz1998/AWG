@@ -466,12 +466,12 @@ function DashboardHeader({
   meta?: string
 }) {
   return (
-    <header className="max-w-2xl">
+    <header className="max-w-2xl" data-tour="uebersicht">
       <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--muted)]">{kicker}</p>
       <h1 className="mt-3 text-3xl font-light tracking-tight text-white sm:text-4xl">{title}</h1>
       <p className="mt-3 text-sm leading-relaxed text-[var(--muted)] sm:text-base">{subtitle}</p>
       {meta ? <p className="mt-1 text-sm text-[var(--muted-strong)]">{meta}</p> : null}
-      <Link href="/profil" className="mt-4 inline-block text-sm text-[var(--muted)] underline underline-offset-4 hover:text-white">
+      <Link href="/profil" data-tour="mehr" className="mt-4 inline-block text-sm text-[var(--muted)] underline underline-offset-4 hover:text-white">
         Profil bearbeiten
       </Link>
     </header>
